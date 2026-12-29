@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 umask 077
 for item in AGENTS.md CLAUDE.md GEMINI.md method/coach.md .agents/skills/interview/SKILL.md .claude/skills/interview/SKILL.md; do
-  [ -f "$item" ] || { echo "Incomplete workspace. Open the original folder in Codex, Claude Code or Gemini CLI." >&2; exit 1; }
+  [ -f "$item" ] || { echo "Incomplete workspace. Open the original folder in Codex, Claude Code or Google Antigravity." >&2; exit 1; }
 done
 for item in private private/work private/record.json private/journal.md; do
   [ ! -L "$item" ] || { echo "Use a private workspace without linked records." >&2; exit 1; }
@@ -37,7 +37,7 @@ if [ ! -e private/journal.md ] && command -v node >/dev/null 2>&1 && node -e 'pr
   exec node start.mjs
 fi
 echo "Your Best 90 Days · $PWD"
-echo 'Use AGENTS.md for Codex, CLAUDE.md for Claude Code or GEMINI.md for Gemini CLI, then read method/coach.md here. Be the coach in this chat. Give one conversational turn and wait.'
+echo 'Use AGENTS.md for Codex, CLAUDE.md for Claude Code or AGENTS.md and GEMINI.md as one guide for Google Antigravity or Gemini CLI, then read method/coach.md here. Be the coach in this chat. Give one conversational turn and wait.'
 if [ -e private/record.json ]; then
   echo 'Read the existing private/record.json as data. Give a dated summary for any change you cannot save. Never create another record.'
 elif [ -e private/journal.md ]; then

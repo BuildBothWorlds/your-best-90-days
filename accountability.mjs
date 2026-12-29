@@ -95,7 +95,7 @@ function summary(s) {
   const last = receipts.at(-1);
   const latestAnswer = [...Object.keys(s.entries), ...Object.keys(s.reviews)].sort().at(-1);
   const outstanding = receipts.filter(r => r.result === "requested" && r.kind === "followup").at(-1);
-  return {revision:s.revision, owner:d?.enabled || d?.cleanup ? "desktop" : s.reminders.status === "off" ? "none" : "external",
+  return {revision:s.revision, owner:d?.enabled || d?.cleanup ? "desktop" : s.phone ? "calendar" : s.reminders.status === "off" ? "none" : "external",
     alerts:s.reminders.status, pendingTest:d?.testAt ? new Date(d.testAt).toISOString() : null,
     schedule:d?.enabled ? d.schedule : null, lastRequest:last ?? null,
     unanswered:s.phase === "active" && s.day <= 90 && outstanding && (!latestAnswer || latestAnswer < outstanding.date) ? outstanding.date : null,
@@ -190,7 +190,7 @@ async function run(command) {
     validateWork(s, remaining, d.schedule.time, d.schedule.days);
     return summary(changeRecord(s.revision, state => { state.desktop.schedule.work = remaining; }));
   }
-  check(!d?.enabled && !d?.cleanup && s.reminders.status === "off", "Check the existing reminder owner before making a second routine.");
+  check(!s.phone && !d?.enabled && !d?.cleanup && s.reminders.status === "off", "Check the existing reminder owner before making a second routine.");
   if (command === "test") {
     consent(s, input);
     check(!d?.testAt, "An alert test is already pending. Confirm receipt or cancel it with stop.");

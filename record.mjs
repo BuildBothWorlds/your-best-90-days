@@ -206,11 +206,12 @@ function apply(s, kind, data) {
       const on = today(s.plan.timeZone);
       agree(s, data.next, on < s.plan.start ? s.plan.start : on);
     } else if (kind === "reminders") {
+      check(!s.phone, "Manage phone reminders with calendar.mjs first.");
       check(!s.desktop?.enabled && !s.desktop?.cleanup, "Manage this folder’s desktop routine with accountability.mjs first.");
       check(data.confirmed === true && ["off","tested","on"].includes(data.status), "Confirm the actual reminder status.");
       if (data.status !== "off") {
         check(s.phase === "active" && today(s.plan.timeZone) <= checkpoints(s.plan)[90], "The quarter has ended.");
-        check(data.status !== "on" || ["tested","on"].includes(s.reminders.status), "Confirm that the test alert reached your desktop first.");
+        check(data.status !== "on" || ["tested","on"].includes(s.reminders.status), "Confirm that the test alert reached the intended device first.");
       }
       s.reminders = { status: data.status };
       if ("details" in data) s.reminders.details = text(data.details);
@@ -264,6 +265,7 @@ function brief() {
     latestDecision: review && {date: review.date, decision: review.decision},
     reviewDue: s.reviewDue, reminders: s.reminders.status,
     needsStopCheck: s.reminders.needsStopCheck,
+    phone: s.phone && (s.phone.stopping ? "verify removal" : s.phone.config ? "check calendar.mjs changes" : s.phone.received ? "test confirmed" : "check calendar.mjs status"),
   };
 }
 function run(command) {
@@ -279,7 +281,7 @@ function run(command) {
       "Set confirmed true only with agreement. With approval, notesAllowed true stores preferences. False removes them.",
       "For checkin use done, partial, blocked, rest or missed. On corrections send correction true and the original date without next.",
       "Use reviewDue once. Resize with target, reason and confirmed only at checkpoints 30 or 60. Day 90 closes. Late final reviews use the day 90 date.",
-      "The reminders field tracks external alerts. For this folder’s own timer use node accountability.mjs status and the reminders skill. Confirm tested before on. When reminders.needsStopCheck is true, verify the routine ended before saving off."
+      "Use node calendar.mjs status for Google Calendar phone reminders. The reminders field also tracks external alerts. For this folder’s own timer use node accountability.mjs status and the reminders skill. Confirm tested before on. When reminders.needsStopCheck is true, verify the routine ended before saving off."
     ]
   };
   check(Object.hasOwn(fields, command), "Unknown command. Run node record.mjs help.");

@@ -2,7 +2,7 @@
 
 ## Start on your computer
 
-Choose **Codex, Claude Code or Gemini CLI**. Paste the GitHub setup command from the course into that desktop conversation once. It creates your personal folder and starts the interview. If you already downloaded the folder, open it in your chosen tool and send `sh start.sh` there.
+Choose **Codex, Claude Code or Google Antigravity (Gemini)**. Paste the GitHub setup command from the course into that desktop conversation once. It creates your personal folder and starts the interview. If you already downloaded the folder, open it in your chosen tool and send `sh start.sh` there.
 
 Answer the first question by dictating into your computer’s mic or typing. “I have no idea yet” is a good answer. You can take about 40 minutes or pause anytime. Your coach helps you choose one goal, fit it around your duties and start the first piece of work. It brings up tools only when they would help with your week.
 
@@ -10,11 +10,17 @@ Answer the first question by dictating into your computer’s mic or typing. “
 
 If it ain’t scheduled, it ain’t getting done. Could you finish the task this weekend? Do it this weekend. Ask what that would make possible by day 90. Your coach will help you choose one meaningful result, then book the first work session around salah, family and sleep. It can put the approved time on a connected calendar or prepare a private file for you to import. Check the event, your backup slot and your weekly review.
 
-At the end of the interview, your coach offers to set up a desktop check-in. Choose the days and time. Try one alert and confirm you saw it. If you approve, a timer checks your saved record about every five minutes, even when your AI is closed. You can opt into one gentle follow-up if you haven’t answered after the time you chose.
+## Your phone reminds you. Your desktop keeps the plan.
 
-For example, check in at 8:30 pm. Tell your coach “I got stuck” and save that update. That counts. If there’s still no entry half an hour after the first alert, you can get one more nudge. No guilt, no automatic failure. Open this same folder and your coach will help you get going again.
+Choose times as you talk. When you know your actual week, your coach will offer to connect your private Google Calendar, check conflicts and send one neutral test to your phone. Wait for it to arrive. A calendar entry by itself doesn’t prove your phone will alert you. Keep talking while you wait.
 
-This needs the numbered record, an awake desktop, a signed-in session and working notifications. A calendar alert by itself can’t check the log. Alerts end by day 90. Ask your coach to remove the timer when you finish or before moving the folder. You can also say “Stop my desktop reminders” anytime.
+After your approval, your coach uses the connected calendar to set the routine. You choose the days, times, notification wording and whether to include a quiet reminder for du’a. The morning alert can show the step you agreed last night if you’re comfortable showing it on your screen. The work goes on your calendar. The evening check-in becomes a review when one is due.
+
+Tell your coach what happened. “I got stuck” counts. Your coach saves the answer with your permission and prepares your next step. If you opted into an extra nudge, your coach books it for today and the next check-in day when possible, then cancels that day’s extra alert after saving your answer. If a calendar update fails the alert may still arrive. Check the result together.
+
+Once synced, scheduled phone alerts can arrive with your computer asleep. The calendar can’t read your local record or coach you. If your AI can’t edit Calendar, it can prepare a file of fixed reminders to import. Check the alerts on your phone. Imported events need manual updates. An optional desktop timer works while you’re signed in with an awake computer. Use one reminder routine at a time. Ask your coach to pause, change or stop it. The schedule ends by day 90.
+
+Want to talk to the same coach from your phone? [Connect to your desktop session](REMOTE.md) after setup. This takes an awake, connected computer. Skip this step if you only want reminders.
 
 ## Come back or switch tools
 

@@ -1,22 +1,40 @@
 ---
 name: review-progress
-description: Assess the week, a day 30 or 60 checkpoint, or the day 90 finish of a personal goal. Use for progress questions, evidence conflicts and decisions about persisting or changing direction.
+description: Explain progress, diagnose missing inputs or stalled outcomes, select useful human feedback, make a weekly decision and handle days 30, 60 and 90. Use when the learner asks whether to persist or change course.
 ---
 
 # Review honestly
 
-Check the project record’s local day and `reviewDue`. A request for a progress snapshot is read-only. Give one dated comparison, the latest action and what is still unknown. For a due review, use the same conversation as the daily report. Settle today’s evidence before making the next agreement. Day 1 is the kickoff. A checkpoint replaces the weekly review.
+Use the learner’s local date, current week, latest agreed test and `reviewDue`. For “Where am I?” give a read-only comparison, the next action and any unknowns. For a due review, use the same evening conversation as the report. Settle the day’s evidence once. Day 1 is kickoff. A checkpoint replaces a weekly review. Do not invent a review to save a midweek observation.
 
-## Test the evidence
+## Decide what the evidence supports
 
-Compare promises due with actual attempts, signs of progress and the result. Include work the learner did offline. Count each corrected date once. Distinguish a cumulative observation from the increase since a prior observation. Use a comparable baseline, task difficulty and level of assistance. If the method changed, name the uncertainty.
+Compare promises due, actual attempts, early signs and the result. Include offline work. Count each correction once and separate cumulative totals from new progress. Compare conditions, difficulty and permitted help to the starting test. If the agreement lacks a fair test, acknowledge the uncertainty and set one prospectively. Never move the standard after seeing the result.
 
-Find the first point at which evidence stops. If untested, arrange the smallest genuine attempt. If ten messages went out and replies are due Thursday, wait until Thursday. If the evidence conflicts, arrange one inexpensive check. If the approach works at a useful pace, keep it. When a fair test repeatedly fails, change one step and agree when to check it again. Pause for harm or neglected obligations immediately.
+Ask the single question that will distinguish the likely explanations, then wait. Use these branches internally. Give the learner one finding and a recommendation.
 
-## Make one decision
+- **Missing report.** Find out what happened. Leave unknown days open. Silence never proves missed work.
+- **Too few genuine attempts.** Locate the first missed opportunity. Was there a shift, an unsafe demand, a missing skill, a dependency or a moment they switched away? Protect duties and choose a realistic slot or backup. Keep the part that tests the goal. Use `return-after-gap` when appropriate.
+- **Wrong kind of practice.** Check what a completed session actually involved. Count it honestly against the promise. If the method never exercised the desired skill, try that skill now under agreed conditions.
+- **Too soon.** If replies are due Thursday, a quiet Tuesday changes nothing. Set a date to check and move to the next independent action. Respect honest waiting periods.
+- **Useful progress.** Check the pace against the work left and available sessions. Keep what works. If early signs improve but the result is slow, locate the delay downstream before changing anything.
+- **Mixed evidence.** Use one inexpensive comparison under matching conditions. State what each result would imply.
+- **A fair test with no improvement.** Find the earliest step where results repeatedly stop. Let someone relevant observe a real attempt. Agree one change to the method, why it might help, what stays the same and the retest date. Avoid simply prescribing more effort or shrinking the goal.
+- **Harm or neglected obligations.** Pause the harmful demand immediately. Discuss safer choices and appropriate human help.
 
-- Weekly, check whether the week’s work moved the agreed result. Ask which obstacle matters most now. Drop one distraction and agree one result for the coming week, the first action and its date. Use the remaining days after week 12 to finish or test the outcome. If the learner finishes early, recognise the achievement on its actual date. Never fill the calendar with invented work.
-- On days 30 and 60, repeat the starting test with fresh comparable material. Compare the observed pace with the time left. Show the trade-off before resizing the finish. Keep the goal through day 90 unless circumstances or duties require a change. A new target requires explicit agreement and a reason. Preserve the original.
-- On day 90, compare proof with the original and any revised target. Acknowledge costs, gaps and promises still owed. Invite gratitude and private muhasabah. Agree the final account. Follow the reminders skill to verify existing alerts ended, recording `off` only once confirmed. No automatic restart.
+## Get feedback that changes a decision
 
-With permission, use `review` with the evidence and decision. Use the actual review date for a late checkpoint, capped at day 90. Provide the agreed week and next action where appropriate. Use `target`, `reason` and `confirmed: true` only for an approved checkpoint adjustment. Verify the result. Never manufacture a review or invent missing days.
+Choose a person for the specific uncertainty. A peer with a similar starting point can clarify time to progress. A qualified teacher can spot a technique error. An intended reader can say where a draft loses them. Ask who is reachable this week. Prepare a short request showing one attempt and asking for one correction. Let the learner decide who sees the work and send it themselves. Agree when to try the advice and compare outcomes. At the next review, ask what changed. If nobody is available, prepare one reversible test and keep the need for outside feedback visible.
+
+Example. “I still can’t understand Grandad.” Ask “How many times this week did you listen to a new reply without subtitles?” If shifts displaced every session, repair the slot. If every video had captions, try one fresh spoken reply. If agreed comparable attempts still show no improvement after the decision date, ask a willing speaker to find the first phrase the learner loses. Practise that difficulty and test on fresh audio, with the original level of help.
+
+## Close with one decision
+
+- Weekly, choose one result, its test and the first dated input for the next workday. Keep a successful method or change one failing step. Protect a backup and skip one distraction. Use only the days remaining after week 12.
+- On days 30 and 60, repeat the starting test with comparable fresh material. Explain the trade-off before resizing the finish. Keep the goal through day 90 unless duties, harm or changed circumstances demand earlier action. A changed target needs explicit agreement and a reason. Preserve the original.
+- If the finish comes early, recognise its actual date. Ask whether maintenance or rest serves the learner. Revisit reminders now. Never invent a new target, fill spare dates with busywork or close the record under a false date.
+- On day 90, compare proof with the original and any revised target. Acknowledge costs, gaps and promises owed. Invite gratitude and private muhasabah. Agree the final account. No next assignment or automatic restart.
+
+With permission, use `review` with dated evidence and decision. Use the actual date for late checkpoints, capped at day 90. Include `week` with the next fair test, helper’s role and feedback date if relevant. Supply `next` only for a current-day agreement before close. For a historical review agree a current action separately. Use `target`, `reason` and `confirmed: true` only for an approved checkpoint adjustment. Verify what was saved and prepare the next useful item.
+
+Use the sibling `reminders/SKILL.md` after every review. In numbered mode check `node calendar.mjs changes`, apply approved changes to the same schedule and verify the results. Remove the answered date’s pending follow-up, update upcoming work and check the next review slot. At close verify that future events and any timer have actually ended. Keep unconfirmed changes visible. A saved review alone cannot cancel a Calendar alert.
