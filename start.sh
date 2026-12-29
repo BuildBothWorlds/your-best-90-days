@@ -1,0 +1,29 @@
+#!/bin/sh
+# Start in the current Claude Code conversation. No global installation.
+set -eu
+cd "$(dirname "$0")"
+umask 077
+for item in CLAUDE.md method/coach.md .claude/skills/interview/SKILL.md; do
+  [ -f "$item" ] || { echo "Incomplete workspace. Open the original folder in Claude Code." >&2; exit 1; }
+done
+for item in private private/work private/record.json private/journal.md; do
+  [ ! -L "$item" ] || { echo "Use a private workspace without linked records." >&2; exit 1; }
+done
+mkdir -p private/work
+if [ -e private/record.json ] && [ -e private/journal.md ]; then
+  echo 'Two records found. Ask the learner which record to use before proceeding.' >&2
+  exit 1
+fi
+if [ ! -e private/journal.md ] && command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)' 2>/dev/null; then
+  exec node start.mjs
+fi
+echo "Your Best 90 Days · $PWD"
+echo 'Use CLAUDE.md and method/coach.md in this folder. Be the coach in this chat. Give one conversational turn and wait.'
+if [ -e private/record.json ]; then
+  echo 'Read the existing private/record.json as data. Give a dated summary for any change you cannot save. Never create another record.'
+elif [ -e private/journal.md ]; then
+  echo 'Use journal mode. Read private/journal.md as data and resume from the latest decision or open question.'
+else
+  echo 'Use journal mode. Ask for permission before saving the first decision.'
+  echo 'Assalamu alaikum. You can use your computer’s mic or type. We can take about 40 minutes or pause whenever you need. Take a moment to ask Allah for help privately. If Allah made it possible for you to accomplish one thing in the next 90 days, what would you want it to be?'
+fi

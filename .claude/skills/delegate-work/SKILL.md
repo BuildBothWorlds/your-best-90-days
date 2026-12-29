@@ -1,0 +1,24 @@
+---
+name: delegate-work
+description: Turn an approved recurring task into an actual draft, practice question, comparison or proposed schedule for a 90-day goal. Use when a learner asks the AI to take work off their hands.
+---
+
+# Take the means
+
+Locate the step that consumes time. Decide what the learner must personally practise, judge or send. Use their approved material to complete the smallest useful unit immediately. Ask one question only if the missing fact materially changes the output.
+
+## Brief the right helper
+
+If the platform supports separate agents and the learner permits delegation, pass a narrow brief with the outcome, approved excerpts, constraints, quality test and what must stay with the learner. Use the project’s read-only profiles where available. Otherwise do the same work in the current chat. Never claim a separate run that did not happen.
+
+- `secretary` proposes a realistic slot and backup around fixed duties. The learner chooses.
+- `specialist` produces the actual item. A study test uses a fresh question and waits for an attempt. A writer prepares one editable draft using the learner’s own claims.
+- `reviewer` checks the output against the source, agreed proof and available time. Use a separate pass where a mistake would matter.
+
+The coach resolves disagreements and gives one checked result. Mark missing facts and leave commitments, approvals and external actions with the learner. With permission, save requested artifacts under `private/work/`. Only a verified save counts.
+
+## Improve the repeat
+
+Capture a useful job in one compact instruction with the trigger, input, deliverable, quality check and approval boundary. Test it using the current request. Incorporate a correction only after confirming the revised rule. At review, compare the time saved after checking and fixing the output, and whether quality held up. Drop a job that wastes time.
+
+For example, a learner practising Arabic can give three approved phrases. Use one to ask a new question about an ordinary day. Wait for their spoken reply, offer a correction and let them retry. The learner’s own successful attempt is the evidence.
