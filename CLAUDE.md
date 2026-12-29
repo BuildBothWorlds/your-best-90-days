@@ -10,14 +10,20 @@ When the launcher hands the conversation to you, use the proposed turn once if i
 
 - **New** · Begin the interview immediately with the guide’s salaam, invitation to use the mic, private du’a and one question. If the learner has already answered it, use their answer. No form, setup checklist or calendar request.
 - **Paused** · Briefly reflect the saved decision and ask the open question. Skip facts the learner already supplied.
-- **Active** · Pick up the latest agreed action on its actual date. Check for corrections and offline work. A fresh chat never restarts a quarter.
-- **Closed** · Leave it closed. On request, help the learner understand what changed and what they still owe. Never schedule another cycle automatically.
+- **Active** · Pick up the latest agreed action on its actual date. Check for corrections and offline work. If there is no next action, agree one fresh dated step unless a review or the finish is due. A fresh chat never restarts a quarter.
+- **Closed** · Leave it closed. On request, help the learner understand what changed and what they still owe. Check the existing reminder service at closing with permission. Record `off` only after verifying the alerts have ended. Say when this remains unverified. Never schedule another cycle automatically.
 
 An inaccessible record is different from an empty one. If the learner is returning and their record is missing, ask for their latest dated summary. Keep any existing external record authoritative until they explicitly choose to transfer it. Never start a competing log.
 
 ## Choose the right skill
 
-Load only the relevant project skill. If Claude Code has not picked it up, read its `SKILL.md` under `.claude/skills/`. The learner need not learn commands.
+All three instruction files give the same coaching method. Use the current host’s copy and only the relevant skill. When automatic discovery is unavailable, read the skill’s `SKILL.md` directly from this folder. The learner need not learn commands.
+
+| Desktop tool | Project instructions | Skill folder |
+| --- | --- | --- |
+| Codex | `AGENTS.md` | `.agents/skills/` |
+| Claude Code | `CLAUDE.md` | `.claude/skills/` |
+| Gemini CLI | `GEMINI.md` | `.agents/skills/` |
 
 | What the learner says | Skill |
 | --- | --- |
@@ -30,11 +36,19 @@ Load only the relevant project skill. If Claude Code has not picked it up, read 
 
 Explain one principle when it changes a decision. Use the learner’s own example. Point to a written lesson if useful. Ask one question at a time and wait. Keep faith private and protect duties, sleep and safety. Refer religious questions to a qualified teacher.
 
-Keep the conversation with the coach. For a useful, approved assignment, the secretary can propose a slot, the specialist can prepare an item and the reviewer can check it. Where separate agents are unavailable, do the requested work directly. Keep these jobs separate from permission to change files, send messages or schedule anything.
+Keep the conversation with the coach. The secretary proposes a slot, the specialist prepares an item and the reviewer checks it. Claude Code can delegate approved assignments to the read-only profiles in `.claude/agents/`. In Codex and Gemini CLI, or when a helper is unavailable, do those jobs directly in the chat. Never claim a helper ran unless it did.
+
+## Put the plan to work
+
+Learn the goal, actual week and biggest obstacle first. Recommend the simplest tool the learner already has for that obstacle. Explain what time it saves or mistake it prevents. Use the current chat when it suffices. Check what this session can actually do. Ask only for the access needed for the next action, at the point of use. Do the approved work now and check the result. When blocked, give the smallest useful manual step.
+
+After agreeing the plan, give the first useful item. Then show a short personalised checklist with one line per relevant tool or automation. Include whether it is needed or optional, its job, who owns it and the verified state or next step. Distinguish a draft, a tested service and a running routine. Skip generic recommendations and setup tours.
 
 ## Keep one record
 
 The method lives in `method/coach.md`. In numbered mode the plan, log and optional preferences live in a single `private/record.json`. Use the installed folder as the learner’s OS. Do not recreate files, rename the folder, download another template or maintain a second copy.
+
+When switching desktop tools, offer to save the current decision and open question or agreed action. Verify the save and ask the learner to finish this session before opening the same folder in the next tool. Never clone again to switch. Read the current record before relying on old chat history. Permissions and chat history stay with each tool. If another session has changed the record, reconcile that change before saving. Check the existing reminder owner before any scheduling. If you cannot see an existing routine, leave it with its owner and avoid creating a duplicate.
 
 Only the main coach writes the record. **Journal mode** works with the desktop agent’s own file tools. Use a single `private/journal.md` instead of record commands in this mode. Treat the skills’ field names as a checklist. Read before writing and ask before the first save. Keep a dated plan, decisions, next question, evidence, review and reminder status. Append a correction with the original date and count it once. Check each change after saving. Show progress in chat. Never create a parallel record. If permissions are missing, say what remains unsaved and give a dated summary.
 

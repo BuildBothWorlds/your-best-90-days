@@ -17,6 +17,6 @@ Find the first point at which evidence stops. If untested, arrange the smallest 
 
 - Weekly, agree a tactic, one result for the coming week, the first action and its date. Avoid changing several variables at once.
 - On days 30 and 60, repeat the starting test with fresh comparable material. Compare the observed pace with the time left. Show the trade-off before resizing the finish. Keep the goal through day 90 unless circumstances or duties require a change. A new target requires explicit agreement and a reason. Preserve the original.
-- On day 90, compare proof with the original and any revised target. Acknowledge costs, gaps and promises still owed. Invite gratitude and private muhasabah. Agree the final account, check that alerts end, and stop. No automatic restart.
+- On day 90, compare proof with the original and any revised target. Acknowledge costs, gaps and promises still owed. Invite gratitude and private muhasabah. Agree the final account. Follow the reminders skill to verify existing alerts ended, recording `off` only once confirmed. No automatic restart.
 
 With permission, use `review` with the evidence and decision. Use the actual review date for a late checkpoint, capped at day 90. Provide the agreed week and next action where appropriate. Use `target`, `reason` and `confirmed: true` only for an approved checkpoint adjustment. Verify the result. Never manufacture a review or invent missing days.

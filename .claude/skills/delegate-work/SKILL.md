@@ -9,7 +9,9 @@ Locate the step that consumes time. Decide what the learner must personally prac
 
 ## Brief the right helper
 
-If the platform supports separate agents and the learner permits delegation, pass a narrow brief with the outcome, approved excerpts, constraints, quality test and what must stay with the learner. Use the project’s read-only profiles where available. Otherwise do the same work in the current chat. Never claim a separate run that did not happen.
+Use the simplest available tool that solves the actual bottleneck. If a connection is needed, explain the specific action and request only that access. Carry out approved work and verify the result. For repeat work, check the current owner and trigger before suggesting another automation. Keep a conversation-only job available on request unless a real trigger has been verified.
+
+In Claude Code, when the learner permits delegation, brief the relevant read-only helper from `.claude/agents/` with the outcome, approved excerpts, constraints, quality test and what must stay with the learner. In Codex and Gemini CLI, or when helpers are unavailable, perform those roles directly in the current chat. Never claim a separate run that did not happen.
 
 - `secretary` proposes a realistic slot and backup around fixed duties. The learner chooses.
 - `specialist` produces the actual item. A study test uses a fresh question and waits for an attempt. A writer prepares one editable draft using the learner’s own claims.

@@ -44,7 +44,7 @@ function date(value) {
   return value;
 }
 function today(zone) {
-  const parts = new Intl.DateTimeFormat("en", { timeZone: text(zone, 80), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts();
+  const parts = new Intl.DateTimeFormat("en", { timeZone: text(zone, 80), year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   return ["year", "month", "day"].map(type => parts.find(part => part.type === type).value).join("-");
 }
 function add(start, offset) {
@@ -67,7 +67,10 @@ function status(state) {
   if (!state.plan) return state;
   const on = today(state.plan.timeZone);
   const day = 1 + (Date.parse(on) - Date.parse(state.plan.start)) / 86400000;
-  return { ...state, today: on, day, checkpoints: checkpoints(state.plan), reviewDue: due(state, on) };
+  // A local deadline cannot tell us whether the external routine actually stopped.
+  const needsStopCheck = state.reminders.status === "on" && (state.phase === "closed" || day > 90);
+  return { ...state, today: on, day, checkpoints: checkpoints(state.plan), reviewDue: due(state, on),
+    reminders: { ...state.reminders, needsStopCheck } };
 }
 
 function fresh() {
@@ -83,6 +86,7 @@ function stat(path) {
 function checkFolder() {
   const dir = stat(folder);
   check(!dir || dir.isDirectory(), "The private folder must be a real directory in this OS.");
+  check(!stat(join(folder, "journal.md")), "A journal already exists. Run sh start.sh in this same folder before continuing.");
 }
 function read() {
   checkFolder();
@@ -249,7 +253,7 @@ function run(command) {
       "Set confirmed true only with agreement. With approval, notesAllowed true stores preferences. False removes them.",
       "For checkin use done, partial, blocked, rest or missed. On corrections send correction true and the original date without next.",
       "Use reviewDue once. Resize with target, reason and confirmed only at checkpoints 30 or 60. Day 90 closes. Late final reviews use the day 90 date.",
-      "Reminders only record what you verified externally. Confirm tested before on, or use off."
+      "Reminders only record what you verified externally. Confirm tested before on. When reminders.needsStopCheck is true, verify the routine ended before saving off."
     ]
   };
   check(Object.hasOwn(fields, command), "Unknown command. Run node record.mjs help.");

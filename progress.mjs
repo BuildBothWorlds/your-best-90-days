@@ -26,6 +26,10 @@ function render(){
   const s=JSON.parse(run.stdout);
   const entries=Object.values(s.entries).sort((a,b)=>b.date.localeCompare(a.date));
   const title=s.plan?.goal || (s.phase==="paused"?"Your interview is saved":"Your first conversation");
+  const overdue=s.next && s.next.date<s.today;
+  const heading=s.phase==="closed"?"Day 90":overdue?"Last agreed action":s.next?"Next action":"Continue in your AI";
+  const step=s.phase==="closed"?"Reflect on your results":s.next?.action||s.interview?.question||
+    (s.reviewDue==="weekly"?"Review your week":s.reviewDue?"Review day "+s.reviewDue:s.plan?"Agree your next action":"Start your interview");
   const cards=[["Day 90",s.target||s.plan?.proof||"To choose together"],["This week",s.week||"To agree"],["Completed",entries.filter(e=>e.status==="done").length+" of "+entries.length+" reports"]];
   const html=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="3"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -34,7 +38,8 @@ function render(){
 *{box-sizing:border-box}body{margin:0;background:#f6f1e7;color:#2c2923;font:16px/1.5 system-ui;overflow-wrap:anywhere}main{max-width:910px;margin:6vh auto;padding:0 4%}header,small{font:600 13px/1.5 system-ui;letter-spacing:.06em;text-transform:uppercase;color:#96331e}h1,h2,b{font:normal 30px/1.17 Georgia,serif}h1{font-size:clamp(38px,6vw,66px);margin:22px 0}section,article{padding:21px;border:1px solid #d9d0bd;background:#fffcf6;border-radius:14px}section{background:#1e4237;color:white}section small{color:#f3e7cc}b{display:block;margin:8px 0;font-size:23px}div{display:grid;gap:10px;grid-template-columns:repeat(3,1fr);margin:16px 0}p{padding:14px 0;border-bottom:1px solid #d9d0bd}footer{font-size:14px;color:#655e53}@media(max-width:610px){div{grid-template-columns:1fr}article{padding:14px}}
 </style><main><header>Build Both Worlds · ${s.phase==="closed"?"Quarter closed":s.plan?"Day "+Math.min(90,Math.max(0,s.day))+" of 90":"Your Best 90 Days"}</header>
 <h1>${escape(title)}</h1>
-<section><small>${s.phase==="closed"?"Day 90":s.next?"Next action":"Continue in your AI"}</small><b>${escape(s.phase==="closed"?"Reflect on your results":s.next?.action||s.interview?.question||"Start your interview")}</b>${s.next&&s.phase!=="closed"?escape(s.next.date+" · "+s.next.time):""}</section>
+<section><small>${heading}</small><b>${escape(step)}</b>${s.next&&s.phase!=="closed"?escape(s.next.date+" · "+s.next.time):""}</section>
+${s.reminders.needsStopCheck?"<p>Check that your reminders have ended. Your calendar or reminder app can confirm this.</p>":""}
 <div>${cards.map(([k,v])=>"<article><small>"+k+"</small><b>"+escape(v)+"</b></article>").join("")}</div>
 <h2>Recent check-ins</h2>${entries.slice(0,7).map(e=>"<p><small>"+escape(e.date)+" · "+escape(e.status)+"</small><br>"+escape(e.evidence)+"</p>").join("")||"<p>Your first confirmed check-in will appear here.</p>"}
 <footer>Last read ${escape(new Date().toLocaleString())} · Local record · Keep the progress command running for updates.</footer></main></html>`;

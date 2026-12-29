@@ -7,6 +7,8 @@ description: Give the morning action, take a spoken evening report, correct a da
 
 Read the learner’s current status. Work in their time zone. Check the actual date of the promise against the agreement history. If yesterday’s action is still open, ask what happened before adding another promise. Never carry yesterday’s task forward automatically.
 
+If the plan is active but `next` is empty, settle any due review first. Otherwise suggest one fresh step for the current week, confirm a realistic open date, time and smaller version, then save it with `next` and `confirmed: true` with permission. Respect the quarter’s end date.
+
 **Morning.** Give the agreed action, time and first physical move in a few words. Invite the learner to ask Allah for help. Include the first useful item if it is ready. Respect rest and future start dates.
 
 **Evening.** Compare one report to the promise. Separate what the learner did, what changed and what depends on someone else. Ask about the one fact that would change the conclusion. Use the course’s five answers.
