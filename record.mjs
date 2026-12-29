@@ -1,6 +1,6 @@
 // Run inside the installed OS. No dependencies, network, credentials or calendar access.
 // All state is relative to this file, regardless of the shell's working directory.
-import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, realpathSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -206,6 +206,7 @@ function apply(s, kind, data) {
       const on = today(s.plan.timeZone);
       agree(s, data.next, on < s.plan.start ? s.plan.start : on);
     } else if (kind === "reminders") {
+      check(!s.desktop?.enabled && !s.desktop?.cleanup, "Manage this folder’s desktop routine with accountability.mjs first.");
       check(data.confirmed === true && ["off","tested","on"].includes(data.status), "Confirm the actual reminder status.");
       if (data.status !== "off") {
         check(s.phase === "active" && today(s.plan.timeZone) <= checkpoints(s.plan)[90], "The quarter has ended.");
@@ -219,6 +220,13 @@ function apply(s, kind, data) {
 
 function update(kind, input) {
   validate(input, "revision " + fields[kind]);
+  return changeRecord(input.revision, state => apply(state, kind, input));
+}
+
+// The desktop timer and the coach serialize changes through the same lock.
+// Never keep a reader waiting while making requests to the desktop.
+export function readStatus() { return status(read()); }
+export function changeRecord(revision, edit) {
   checkFolder();
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   checkFolder();
@@ -228,7 +236,8 @@ function update(kind, input) {
   try {
     const s = read();
     const previous = JSON.stringify(s);
-    apply(s, kind, input);
+    check(Number.isSafeInteger(revision) && revision === s.revision, "Record changed. Read status before writing again.");
+    edit(s);
     if (JSON.stringify(s) === previous) return status(s);
     s.revision++;
     const serialized = JSON.stringify(s, null, 2) + "\n";
@@ -270,7 +279,7 @@ function run(command) {
       "Set confirmed true only with agreement. With approval, notesAllowed true stores preferences. False removes them.",
       "For checkin use done, partial, blocked, rest or missed. On corrections send correction true and the original date without next.",
       "Use reviewDue once. Resize with target, reason and confirmed only at checkpoints 30 or 60. Day 90 closes. Late final reviews use the day 90 date.",
-      "Reminders only record what you verified externally. Confirm tested before on. When reminders.needsStopCheck is true, verify the routine ended before saving off."
+      "The reminders field tracks external alerts. For this folder’s own timer use node accountability.mjs status and the reminders skill. Confirm tested before on. When reminders.needsStopCheck is true, verify the routine ended before saving off."
     ]
   };
   check(Object.hasOwn(fields, command), "Unknown command. Run node record.mjs help.");
@@ -281,7 +290,7 @@ function run(command) {
   return update(command, input);
 }
 
-try {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) try {
   check(process.argv.length <= 3, "Use one command and send the update via stdin.");
   console.log(JSON.stringify(run(process.argv[2] ?? "status")));
 } catch (error) {

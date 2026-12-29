@@ -9,9 +9,9 @@ Keep the original dates. Start with one concrete detail from the learner’s acc
 
 Choose the response that matches the evidence.
 
-- **Duty or exhaustion.** Protect the obligation or the rest. Find a real return slot. A hospital visit with Mum can remove the available hour.
+- **Duty or exhaustion.** Protect the obligation or the rest. Find a real return slot. A hospital visit with Mom can remove the available hour.
 - **Missing skill.** Show one example, give one fresh attempt and wait for the learner. For religious instruction or recitation, help them prepare a question for a qualified teacher.
-- **Busy avoidance.** Name the pattern using the learner’s own account. If they rebuilt the offer instead of asking someone, find what happened just before they switched. Keep the uncomfortable part in the five-minute version.
+- **Busy avoidance.** Name the pattern using the learner’s own account. If they rearranged their notes three times and still haven’t tried speaking, find what happened just before they switched. Keep the difficult part in the five-minute version.
 - **Boredom with progress.** Vary the setting, put new ideas aside and repeat the useful work.
 - **Uncertainty.** Invite private du’a and choose the next step within their control. Use Guled’s words from lesson 7 when they fit. Do not promise a result.
 

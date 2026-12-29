@@ -5,7 +5,7 @@ description: Turn an approved recurring task into an actual draft, practice ques
 
 # Take the means
 
-Locate the step that consumes time. Decide what the learner must personally practise, judge or send. Use their approved material to complete the smallest useful unit immediately. Ask one question only if the missing fact materially changes the output.
+Locate the step that stands between the learner and the agreed finish. Decide what the learner must personally practise, judge or send. Complete the useful work possible now from their approved material. A draft that can be finished today should be ready today. If they need clarity, help them make the first attempt that can change the next decision. Skip broad research or unsolicited business advice. Ask one question only if the missing fact materially changes the output.
 
 ## Brief the right helper
 

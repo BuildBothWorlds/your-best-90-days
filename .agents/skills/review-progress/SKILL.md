@@ -15,7 +15,7 @@ Find the first point at which evidence stops. If untested, arrange the smallest 
 
 ## Make one decision
 
-- Weekly, agree a tactic, one result for the coming week, the first action and its date. Avoid changing several variables at once.
+- Weekly, check whether the week’s work moved the agreed result. Ask which obstacle matters most now. Drop one distraction and agree one result for the coming week, the first action and its date. Use the remaining days after week 12 to finish or test the outcome. If the learner finishes early, recognise the achievement on its actual date. Never fill the calendar with invented work.
 - On days 30 and 60, repeat the starting test with fresh comparable material. Compare the observed pace with the time left. Show the trade-off before resizing the finish. Keep the goal through day 90 unless circumstances or duties require a change. A new target requires explicit agreement and a reason. Preserve the original.
 - On day 90, compare proof with the original and any revised target. Acknowledge costs, gaps and promises still owed. Invite gratitude and private muhasabah. Agree the final account. Follow the reminders skill to verify existing alerts ended, recording `off` only once confirmed. No automatic restart.
 
