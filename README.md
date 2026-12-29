@@ -9,8 +9,10 @@ Answer the first question by dictating into your computer’s mic or typing. “
 ## Come back or switch tools
 
 1. Ask your coach to save where you stopped. Wait for it to confirm the save, then close that session.
-2. Open **the same folder** in any of the three tools on this computer. Skip the GitHub download. Start a check-in or send `sh start.sh` to resume.
+2. Open **the same folder** in any of the three tools on this computer. Skip the GitHub download. Just say “Hi.” The project instructions tell your coach to check your latest saved decision before it replies.
 3. Check the last decision your coach reads back. If anything is missing, tell it before continuing.
+
+If your AI missed the folder instructions, ask it to run `sh start.sh --resume` inside your OS folder. Check that it can read that folder before saving anything. You can decline access at any time.
 
 Only one chat should change your plan at a time. The three tools share your saved decisions through this folder. Each has its own chat history and permissions. Leave any working reminder with the tool that set it up. Tell your new coach before changing it.
 

@@ -241,10 +241,27 @@ function update(kind, input) {
   } finally { unlinkSync(lockPath); }
 }
 
+// Read-only handoff for a new session. Do not include transcripts, profile
+// notes, closed-out history or the complete log in a routine greeting.
+function brief() {
+  const s = status(read());
+  const last = list => list[Object.keys(list).sort().at(-1)];
+  const entry = last(s.entries);
+  const review = last(s.reviews);
+  return {
+    phase: s.phase, revision: s.revision, today: s.today, day: s.day,
+    interview: s.interview, goal: s.plan?.goal, week: s.week, next: s.next,
+    lastReport: entry && {date: entry.date, status: entry.status, evidence: entry.evidence},
+    latestDecision: review && {date: review.date, decision: review.decision},
+    reviewDue: s.reviewDue, reminders: s.reminders.status,
+    needsStopCheck: s.reminders.needsStopCheck,
+  };
+}
 function run(command) {
+  if (command === "brief") return brief();
   if (command === "status" || command === "resume") return status(read());
   if (["help","--help","-h"].includes(command)) return {
-    read: "node record.mjs status or resume",
+    read: "node record.mjs brief for session context, status or resume for the complete record",
     write: "node record.mjs COMMAND with one JSON object on stdin. Include the latest numeric revision. Optional fields end in ?. Read the result before reporting a save.",
     fields,
     next: { date: "YYYY-MM-DD", time: "local slot", action: "one agreed finish", small: "five-minute version" },

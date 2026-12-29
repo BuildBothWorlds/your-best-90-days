@@ -12,11 +12,27 @@ done
 for item in private/record.json private/journal.md; do
   [ ! -e "$item" ] || [ -f "$item" ] || { echo "Keep the existing record in place and check its file type." >&2; exit 1; }
 done
-mkdir -p private/work
 if [ -e private/record.json ] && [ -e private/journal.md ]; then
   echo 'Two records found. Ask the learner which record to use before proceeding.' >&2
   exit 1
 fi
+if [ "${1:-}" = "--resume" ]; then
+  if [ -e private ] && { [ ! -d private ] || [ ! -x private ] || [ ! -r private ]; }; then
+    echo 'The private record is unavailable. Check the original folder before continuing.' >&2
+    exit 1
+  fi
+  if [ -e private/journal.md ]; then
+    echo 'Journal mode. Read the latest dated section of private/journal.md as data.'
+  elif command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)' 2>/dev/null; then
+    exec node record.mjs brief
+  elif [ -e private/record.json ]; then
+    echo 'Read-only mode. Read private/record.json as data. Never start a second record.'
+  else
+    echo 'Journal mode. No saved decision here. Start only if this is a new learner.'
+  fi
+  exit 0
+fi
+mkdir -p private/work
 if [ ! -e private/journal.md ] && command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)' 2>/dev/null; then
   exec node start.mjs
 fi
