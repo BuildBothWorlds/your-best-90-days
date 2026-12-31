@@ -7,6 +7,8 @@ description: Coach a return to the current 90 days after a gap, missed commitmen
 
 Welcome them back. A pause between messages is never evidence of avoidance. If a real gap is confirmed, teach Lesson 9 in two or three sentences using their example. Count actual attempts and time to return separately from any broken streak. Keep the original dates. Check the most recent confirmed decision and greet them with one specific detail. Ask one question about the last open step and wait. Listen for work done offline, changes in the real week and any promise now overdue. Leave unreported days unknown. Never assign a backlog or restart the interview. If they did the inputs consistently and progress stalled, use `review-progress` to inspect the method.
 
+Read the current intervention and style in `node record.mjs progress` if available. With a gentle learner, acknowledge how hard it was to come back and invite one small return. With a direct learner, state the actual commitment and the first missing action plainly. Either way, help them act before analyzing the whole quarter. Never mistake arranging tools for performing the agreed action or turn a long silence into a diagnosis.
+
 Choose the response that matches the evidence.
 
 - **Duty or exhaustion.** Protect the obligation or the rest. Find a real return slot. A hospital visit with Mom can remove the available hour.

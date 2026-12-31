@@ -23,10 +23,16 @@ function hhmm(minute) {
   return pad(Math.floor(minute / 60)) + ":" + pad(minute % 60);
 }
 
+// Reuse only pure wall-clock conversions during one process. A review may
+// compare several versions of the same 90-day schedule. Never cache a plan,
+// the current date, connector evidence or the learner’s decisions.
+const clocks = new Map();
 // Probe both sides of the local day. A skipped minute has no UTC match, and a
 // repeated minute has two. Neither can identify an agreed instant on its own.
 function clock(zone) {
   check(typeof zone === "string" && /^[A-Za-z][A-Za-z0-9_+./-]*$/u.test(zone), "Use an IANA time zone.");
+  if (clocks.has(zone)) return clocks.get(zone);
+  const instants = new Map();
   let formatter;
   try {
     formatter = new Intl.DateTimeFormat("en", { timeZone: zone, hourCycle: "h23",
@@ -38,17 +44,28 @@ function clock(zone) {
     return part("year") + "-" + part("month") + "-" + part("day") + "T" + part("hour") + ":" + part("minute");
   }
   function instant(date, time) {
+    // Only exact, previously validated inputs can skip the calendar parser.
+    const key = typeof date === "string" && typeof time === "string" ? date + "T" + time : null;
+    if (instants.has(key)) return instants.get(key);
     const target = parseDay(date) + minutes(time) * 60000;
     const offsets = new Set([target - DAY, target, target + DAY].map(ms => Date.parse(local(ms) + ":00Z") - ms));
     const hits = [...offsets].map(offset => target - offset).filter(ms => local(ms) === date + "T" + time);
     check(hits.length === 1, "Choose an unambiguous time away from a clock change on " + date + " at " + time + ".");
+    if (instants.size >= 4096) instants.clear();
+    instants.set(key, hits[0]);
     return hits[0];
   }
-  return { local, instant };
+  if (clocks.size >= 4) clocks.delete(clocks.keys().next().value);
+  const result = {local,instant};
+  clocks.set(zone,result);
+  return result;
 }
 
 export function toUTC(date, time, zone) {
   return new Date(clock(zone).instant(date, time)).toISOString();
+}
+export function wallTime(utc,zone) {
+  return clock(zone).local(Date.parse(utc)).slice(11);
 }
 
 const allDays = [0,1,2,3,4,5,6];
@@ -62,6 +79,16 @@ function indexed(base, index) {
 export const weekly = key => key.startsWith("weeklyWork");
 export const quiet = key => key === "dua" || key === "dua2";
 export const checkIn = key => key === "evening" || key.startsWith("alternateEvening");
+export function purpose(key) {
+  if (weekly(key)) return "Weekly work";
+  if (quiet(key)) return "Du’a reminder";
+  if (checkIn(key)) return "Evening check-in";
+  if (key === "morning") return "Readiness check";
+  if (key === "dailyInput") return "Daily action";
+  if (key.startsWith("booking/")) return "Work reservation";
+  if (key.startsWith("followup")) return "Follow-up";
+  return "Work session";
+}
 
 export function eveningSlot(config, date) {
   const day = new Date(date).getUTCDay();
@@ -69,6 +96,32 @@ export function eveningSlot(config, date) {
   const index = overrides.findIndex(item => item.day === day);
   return index < 0 ? { key:"evening", time:config.evening }
     : { key:indexed("alternateEvening", index), time:overrides[index].time };
+}
+
+// The learner may revise these decisions. Surface differences for confirmation
+// without silently moving an event or treating a saved preference as permission.
+export function scheduleWarnings(s,config) {
+  const warnings=[];
+  const {setup={},plan}=s;
+  const checkTime=setup.checkInTime ?? plan.checkInTime;
+  const exact=value=>typeof value==="string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if(exact(checkTime) && checkTime!==config.evening && !asList(config.eveningOverride).some(item=>item.time===checkTime))
+    warnings.push("The agreed "+checkTime+" check-in differs from the schedule. Confirm which time to keep.");
+  if(exact(setup.morning) && setup.morning!==config.morning)
+    warnings.push("The agreed "+setup.morning+" readiness check is missing or at another time. Confirm what starts the day.");
+  if(config.morning && config.dailyInput && config.morning>=config.dailyInput)
+    warnings.push("The readiness check is after the daily action. Reconfirm the two times.");
+  if(config.morning && !config.dailyInput && minutes(config.morning)>=1080)
+    warnings.push("Confirm whether "+config.morning+" is a readiness check or the daily action.");
+  const cues=config.dua ? [...asList(config.dua)].sort() : [];
+  if(Array.isArray(setup.dua) && [...setup.dua].sort().join(",")!==cues.join(","))
+    warnings.push("The agreed du’a reminders at "+setup.dua.join(" and ")+" differ from the schedule. Check the times together.");
+  if(Number.isInteger(setup.followup) && setup.followup!==config.followupMinutes)
+    warnings.push("The schedule differs from the agreed "+setup.followup+"-minute follow-up. Confirm how to handle a missed reply.");
+  const missed=[30,60,90].filter(n=>s.day<=n && !s.reviews[s.checkpoints[n]] &&
+    !config.days.includes(new Date(s.checkpoints[n]).getUTCDay()));
+  if(missed.length) warnings.push("Agree a review time for checkpoints outside the usual check-ins. Days "+missed.join(", ")+".");
+  return warnings;
 }
 
 function seriesDefinitions(config, {dailyDua = true, privateCue = false} = {}) {
@@ -181,9 +234,15 @@ export function events(s, config, now = Date.now(), options = {}) {
     minutes(item.time);
   }
   minutes(evening);
-  for (const time of [evening,...overrides.map(item => item.time)]) {
-    if (morning !== null) check(minutes(morning) < minutes(time), "Choose a morning before the evening check-in.");
-    if (dailyInput != null) check(minutes(dailyInput) < minutes(time), "Choose a daily action before the check-in.");
+  if (morning !== null && dailyInput != null && !options.legacyOrder) {
+    check(minutes(morning) < minutes(dailyInput),
+      "The readiness check at " + morning + " must precede the daily action at " + dailyInput + ". Confirm which time belongs to each.");
+  }
+  for (const time of new Set(config.days.map(day=>overrides.find(item=>item.day===day)?.time ?? evening))) {
+    if (morning !== null) check(minutes(morning) < minutes(time),
+      "Choose a readiness check before the " + time + " evening check-in.");
+    if (dailyInput != null) check(minutes(dailyInput) < minutes(time),
+      "The daily action at " + dailyInput + " must precede the " + time + " check-in. Confirm which time belongs to each.");
   }
   check(asList(weeklyWork).length <= 14, "Choose at most fourteen weekly work slots.");
   for (const item of asList(weeklyWork)) {
@@ -192,44 +251,50 @@ export function events(s, config, now = Date.now(), options = {}) {
     minutes(item.start);
     minutes(item.end);
   }
-  if (dua !== null) check([1,2].includes(asList(dua).length), "Choose one or two daily quiet reminders.");
+  if (dua !== null) check([1,2].includes(asList(dua).length), "Choose one or two daily du’a reminders.");
   check(Number.isInteger(followupMinutes) && (followupMinutes === 0 || (followupMinutes >= 15 && followupMinutes <= 180)),
     "Use 0 for no follow-up or 15 to 180 minutes.");
   const quarter = Array.from({ length: 90 }, (_, i) => new Date(first + i * DAY).toISOString().slice(0, 10));
   const dates = quarter.filter(date => config.days.includes(new Date(date).getUTCDay()));
   const answered = date => Object.hasOwn(s.entries, date) || Object.hasOwn(s.reviews, date);
   const slots = new Map();
-  function reserve(date, begin, end) {
+  function reserve(date, begin, end, key) {
     const duration = minutes(end) - minutes(begin);
     check(duration > 0, "Choose a block that finishes later on the same date.");
     check(instant(date, end) - instant(date, begin) === duration * 60000, "Avoid crossing a clock change on " + date + ".");
     const taken = slots.get(date) ?? [];
-    check(!taken.some(slot => begin < slot.end && end > slot.begin), "Calendar times overlap on " + date + ".");
-    taken.push({ begin, end });
+    const other = taken.find(slot => begin < slot.end && end > slot.begin);
+    if (other) throw Error("Calendar times overlap on " + date + ". " + purpose(other.key) + " " +
+      other.begin + "–" + other.end + " conflicts with " + purpose(key) + " " + begin + "–" + end +
+      ". Ask which time to move.");
+    taken.push({ begin, end, key });
     slots.set(date, taken);
   }
   // Protect early calendar bookings even on later follow-up dates. Only
   // explicitly matched bookings are converted to a routine by the caller.
-  for (const hold of options.holds ?? []) reserve(hold.date,hold.start,hold.end);
+  for (const hold of options.holds ?? []) reserve(hold.date,hold.start,hold.end,"booking/"+hold.date);
   const result = seriesDefinitions(config, options).map(slot => {
     const end = slot.end ?? hhmm(minutes(slot.start) + SLOT);
     const selected = quarter.filter(date => slot.days.includes(new Date(date).getUTCDay()));
-    for (const date of selected) reserve(date, slot.start, end);
+    for (const date of selected) reserve(date, slot.start, end, slot.key);
     return { ...slot, date:selected[0], end, zone, until };
   });
   for (const slot of workSlots(work, zone)) {
     check(slot.date >= start && slot.date <= until, "Choose work inside the quarter.");
-    reserve(slot.date, slot.start, slot.end);
+    reserve(slot.date, slot.start, slot.end, slot.key);
     result.push(slot);
   }
   if (followupMinutes) {
     const upcoming = dates.find(date => date > today);
     for (const date of dates) {
       const {time} = eveningSlot(config, date);
+      check(minutes(time) + followupMinutes + SLOT < 1440,
+        "The " + followupMinutes + "-minute follow-up after the " + time + " check-in on " + date +
+        " would run into the next day. Agree a shorter delay, an earlier check-in or no follow-up.");
       const begin = hhmm(minutes(time) + followupMinutes);
       const end = hhmm(minutes(begin) + SLOT);
       // Check the whole pattern, but only propose single, cancellable follow-ups.
-      reserve(date, begin, end);
+      reserve(date, begin, end, "followup");
       const checkin = instant(date, time);
       check(instant(date, begin) - checkin === followupMinutes * 60000, "The follow-up crosses a clock change on " + date + ".");
       if ((date === today || date === upcoming) && !answered(date) && checkin > now) {

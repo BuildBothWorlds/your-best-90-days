@@ -30,10 +30,12 @@ function readState() {
   if (state.status !== 0) fail(state.stderr || "Couldn’t read your existing plan. Keep it in place.");
   return JSON.parse(state.stdout);
 }
-const {phase, revision, interview, today, next, entries, reviews, reviewDue} = journal ? {phase:"journal"} : readState();
+const {phase, revision, interview, today, next, entries, reviews, reviewDue, setup} = journal ? {phase:"journal"} : readState();
 const label = root.split(/[\\/]/).at(-1);
-const turn = phase === "new" ?
-  "Assalamu alaikum. You can use your computer’s mic or type. We can take about 40 minutes or pause whenever you need. Take a moment to ask Allah for help privately. If Allah made it possible for you to accomplish one thing in the next 90 days, what would you want it to be?" :
+const continuing = phase === "new" && (setup?.route || setup?.draft || setup?.ambition);
+const turn = continuing ? "Continue the saved interview. Run node record.mjs guide and ask only the next unresolved question." :
+  phase === "new" ?
+  "Assalamu alaikum. You can use your computer’s mic or type. We can take about 40 minutes or pause whenever you need. Take a moment to ask Allah for help privately. If Allah made it possible for you to accomplish one thing in the next 90 days that would make everything else easier or unnecessary, what would it be?" :
   phase === "paused" ? interview?.question || "Where would you like to pick up?" :
   phase === "closed" ? "Your quarter is complete. Would you like to look back at what changed?" :
   (entries?.[today] || reviews?.[today]) ? "Today’s update is saved. Check the next agreement and any changes still to sync." :

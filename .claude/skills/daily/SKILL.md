@@ -7,6 +7,10 @@ description: Resume a 90-day plan on a greeting. Give the morning action, take o
 
 Start from the authorised record in the learner’s time zone. Use the latest decision, agreed action and actual date. Follow the project resume checks once. In numbered mode compare `node calendar.mjs status` and `node accountability.mjs status` with the latest saved report or review where available. Treat a notification receipt as evidence of a request only. A missing entry stays unknown.
 
+## Make the first day count
+
+On the first morning run `node day-one.mjs --print` in numbered mode. Use just three things in chat, the real time, first movement and finish. If the learner needs something from another person or project, check it is ready and protect a fallback. Give them permission to go do the work. No new interview, generic pep talk or lengthy day plan. If they return with proof, name the specific barrier they crossed and help set up tomorrow. If the step fell short, find the first place the plan met real life and change one thing. Day one teaches how to return too.
+
 ## Respond to today
 
 - **A greeting.** Greet briefly. Pick up the specific task or unfinished decision. If yesterday’s report is open, ask gently what happened including offline work. Never carry an old promise forward automatically. If a gap has developed, use `return-after-gap`.
@@ -27,9 +31,13 @@ Compare the learner’s words with the actual promise on that date. Separate wha
 | A chosen rest day | `rest` |
 | There was a chance to act and none of the agreed work happened | `missed` |
 
+On an agreed report use optional `work` (action, preparation or none) and `cause` (time, dependency, duty, energy, skill, avoidance or other) only from explicit evidence. Starting material can be the actual promise. Arranging a desk rarely satisfies a promise to practice. Only mark `complete:true` for confirmed early completion of the **whole goal**. Correct inaccurate evidence before advising.
+
 For a pattern of slips, read `node record.mjs progress`. Review the last concrete obstacle, compare effort to available time and offer one smaller input or a different slot for a named trial. Agree when to reassess. Honor the agreed style of accountability. Never infer `missed` from silence. For incomplete inputs, ask what happened at the moment they stopped and repair that obstacle. If inputs were completed but progress stalled, consult `review-progress` for the fair test. Do not blame effort, lower the aim or prescribe extra work without evidence.
 
 With permission use `checkin` for the report date, status and brief evidence. Use an already agreed next action with today’s entry only if no review is due. Otherwise save the report first and agree the next step separately. Verify the resulting date and evidence. Immediately reconcile reminders for any saved answer, including rest, blocked or partial work. Do not leave a pending follow-up in place while planning tomorrow.
+
+Read the suggested intervention in progress. Respond to the cause and the learner’s agreed style. Gentle might sound like “You got as far as opening the book. What made the first line difficult?” Direct might sound like “You set out to read aloud. We have two nights of planning and no reading. Can you read the first line now?” Balanced names the observation and offers a practical change. Only use details the learner gave you. Speak naturally and never label their character.
 
 ## Decide tonight and prepare tomorrow
 

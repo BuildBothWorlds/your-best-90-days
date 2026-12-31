@@ -6,6 +6,12 @@ Choose **Codex, Claude Code or Google Antigravity (Gemini)**. Paste the GitHub s
 
 Answer the first question by dictating into your computer’s mic or typing. “I have no idea yet” is a good answer. You can take about 40 minutes or pause anytime. Your coach helps you choose one goal, fit it around your duties and start the first piece of work. It brings up tools only when they would help with your week.
 
+Already sure? Say what you’ve decided and start with the first thing in your way. If you’re still weighing a target, expect one question about what you could reach with Allah’s help. You decide. Tell your coach how direct or gentle to be.
+
+## Your first day
+
+Leave the conversation knowing exactly when to start, what to do with your hands first, what counts as done and how to come back if plans change. Your coach checks the booking and phone alerts separately. You can ask for a printable copy in your private folder. The chat is enough.
+
 ## Learn as you go
 
 Your coach teaches the method at each decision using your own goal. Say “explain that” whenever you want a fuller example. You can also revisit the [16 written lessons](method/lessons.md#written-course-index). Take a break whenever you need one. Time away from the chat says nothing about your effort.

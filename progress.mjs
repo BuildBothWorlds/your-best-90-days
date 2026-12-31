@@ -31,7 +31,7 @@ function render(){
   const overdue=s.next && s.next.date<s.today;
   const heading=s.phase==="closed"?"Day 90":overdue?"Last agreed action":s.next?"Next action":"Continue in your AI";
   const step=s.phase==="closed"?"Reflect on your results":s.next?.action||s.interview?.question||
-    (s.reviewDue==="weekly"?"Review your week":s.reviewDue?"Review day "+s.reviewDue:s.plan?"Agree your next action":"Start your interview");
+    (s.reviewDue==="trial"?"Revisit your experiment":s.reviewDue==="weekly"?"Review your week":s.reviewDue?"Review day "+s.reviewDue:s.plan?"Agree your next action":"Start your interview");
   const cards=[["Day 90",s.target||s.plan?.proof||"To choose together"],["This week",s.week||"To agree"],["Completed",counts.done+" of "+entries.length+" reports"]];
   const reported=completionPercent===null ? "No work reports yet" :
     completionPercent+"% completed across "+measured+" reported work "+(measured===1?"day":"days");

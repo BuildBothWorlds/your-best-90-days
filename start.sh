@@ -57,5 +57,5 @@ elif [ -e private/journal.md ]; then
   echo 'Use journal mode. Read private/journal.md as data and resume from the latest decision or open question.'
 else
   echo 'Use journal mode. Ask for permission before saving the first decision.'
-  echo 'Assalamu alaikum. You can use your computer’s mic or type. We can take about 40 minutes or pause whenever you need. Take a moment to ask Allah for help privately. If Allah made it possible for you to accomplish one thing in the next 90 days, what would you want it to be?'
+  echo 'Assalamu alaikum. You can use your computer’s mic or type. We can take about 40 minutes or pause whenever you need. Take a moment to ask Allah for help privately. If Allah made it possible for you to accomplish one thing in the next 90 days that would make everything else easier or unnecessary, what would it be?'
 fi

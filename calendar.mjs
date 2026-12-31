@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { readStatus, changeRecord } from "./record.mjs";
-import { events, seriesChecks, toUTC, workSlots, weekly, quiet, eveningSlot, overlaps } from "./phone-events.mjs";
+import { events, seriesChecks, toUTC, wallTime, workSlots, weekly, quiet, checkIn, eveningSlot, overlaps, purpose, scheduleWarnings } from "./phone-events.mjs";
 
 const weekdays = ["SU","MO","TU","WE","TH","FR","SA"];
 const stamp = iso => iso.slice(0,19).replace(/[-:]/g,"") + "Z";
@@ -26,6 +26,7 @@ function future(spec) { return Date.parse(spec.start_time) > Date.now(); }
 function cueOptions(p) {
   return {dailyDua:!!p.dailyDua,privateCue:!p.dailyDua || !!p.privateCue};
 }
+const existingOptions=p=>({...cueOptions(p),legacyOrder:true});
 function prepare(p, slot) {
   const {date,start,end,zone,key,title,days,until} = slot;
   const markerKey = quiet(key) && p.dailyDua ? (key === "dua" ? "cue1" : "cue2") : focus(key) ? "morning" : key;
@@ -72,7 +73,7 @@ function phoneQueue(s) {
   const stopping=p.stopping || (p.config && !active(s));
   if (!stopping && !p.received && !saved.test && future(p.test)) desired.set("test",p.test);
   if (!stopping && p.config) {
-    for(const slot of fromFirst(events(s,p.config,Date.now(),cueOptions(p)),p.first)) {
+    for(const slot of fromFirst(events(s,p.config,Date.now(),existingOptions(p)),p.first)) {
       if(slot.key.startsWith("work/") && (s.entries[slot.date] || s.reviews[slot.date])) continue;
       const spec=prepare(p,slot);
       if (slot.days || future(spec)) desired.set(slot.key,spec);
@@ -252,6 +253,136 @@ export function describe(s,include=false) {
     pending:changes.map(c=>c.key),...(include?{changes:withChecks(s,changes)}:{}),
     ...(p?.config?{calendarFollowup:"Only booked dated reminders can fire. A saved reply requires verified cancellation."}:{})};
 }
+
+// Calendar receipts refer to specific bookings. They are distinct from an
+// approved plan, an import file, and confirmation that an alert arrived.
+const weekdayNames=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const weekday=date=>new Date(date).getUTCDay();
+const localMinutes=value=>Number(value.slice(0,2))*60+Number(value.slice(3));
+function cadence(days) {
+  if(days.length===7) return "Daily";
+  if(days.length===6) return "Daily except "+weekdayNames.find((_,day)=>!days.includes(day));
+  if(days.join(",")==="1,2,3,4,5") return "Monday–Friday";
+  return days.map(day=>weekdayNames[day]).join(", ");
+}
+function datedRange(slot) {
+  if (!slot.days) return [slot.date];
+  const dates=[];
+  for(let ms=Date.parse(slot.date);ms<=Date.parse(slot.until);ms+=86400000) {
+    const day=new Date(ms);
+    if(slot.days.includes(day.getUTCDay())) dates.push(day.toISOString().slice(0,10));
+  }
+  return dates;
+}
+function summarize(s, preview=null) {
+  const {phone:p,bookings:b,plan}=s;
+  const config=preview?.schedule ?? p?.config;
+  const zone=plan?.timeZone ?? b?.zone ?? p?.zone;
+  const through=s.checkpoints?.[90];
+  const live=describe(s);
+  const stage=preview?"preview":s.rehearsal?"rehearsal":live.stage;
+  const pending=new Set(live.pending);
+  const rows=[], issues=[];
+  const phoneReceived=!s.rehearsal && live.received;
+  const saved=s.rehearsal?{}:{...b?.saved,...p?.saved};
+  const followups=[];
+  const verified=key=>!!saved[key]?.checkedAt && !pending.has(key);
+  const result={zone,through,stage,phoneReceived,rows,issues,followupDates:[],followups:[],
+    evidence:"Stored calendar checks only. Check the actual events before confirming delivery or current times."};
+  function row(slot, dates, detail="", key=slot.key, label=purpose(key)) {
+    const endTime=toUTC(dates.at(-1),slot.end,slot.zone);
+    const status=Date.parse(endTime)<=Date.now()?"elapsed":
+      preview && !booking(key)?"preview":verified(slot.key)?"verified":"pending";
+    const span=localMinutes(slot.end)-localMinutes(slot.start);
+    const time=slot.start + (working(key)||booking(key)?"–"+slot.end:"");
+    rows.push({key,label,when:(slot.days?cadence(slot.days):slot.date)+" · "+time,
+      status,detail,firstDate:dates[0],lastDate:dates.at(-1),count:dates.length,minutes:span,
+      ...(status==="verified"?{checkedAt:saved[slot.key].checkedAt}:{})});
+  }
+  if (b) {
+    if (plan && b.zone!==plan.timeZone) issues.push("Reconcile the reservation time zone with the plan before booking anything else.");
+    for(const hold of workSlots(b.work,b.zone)) {
+      const key="booking/"+hold.date;
+      // A booking shown as the proposed first recurring session is one
+      // appointment. Preserve evidence of the upcoming conversion separately.
+      if(preview?.conversions.some(item=>item.key===key)) continue;
+      row({...hold,key},[hold.date],"Reserved time only. Phone alerts are separate.");
+      if(plan && (hold.date<plan.start || hold.date>through))
+        issues.push("Review the reservation on "+hold.date+". It falls outside the quarter.");
+    }
+  }
+  if (pending.size) issues.push("Reconcile "+pending.size+" outstanding calendar change"+(pending.size===1?"":"s")+" before confirming the schedule.");
+  if(!preview && !phoneReceived && p && live.stage!=="verify-stop") issues.push(live.stage==="test-expired"?
+    "Check whether the test was saved before offering another.":"Confirm that the learner received the test notification before activating phone alerts.");
+  if(live.stage==="verify-stop") issues.push("Verify that no future alerts remain. Keep the history.");
+  if(!plan || !active(s) || p?.stopping) return result;
+  const slots=preview?.proposed ?? (config ? fromFirst(events(s,config,Date.now(),existingOptions(p)),p.first):[]);
+  const reviewDay=plan.reviewDay;
+  let coveredReview=false;
+  for(const slot of slots) {
+    const {key}=slot;
+    if(instance(key)) continue; // a personal title or a silenced occurrence is not another alert
+    if(key.startsWith("followup/")) { followups.push(slot.date); continue; }
+    if(key.startsWith("work/") && (s.entries[slot.date] || s.reviews[slot.date])) continue;
+    const dates=datedRange(slot);
+    const converting=preview?.conversions.some(item=>item.to===key);
+    const detail=converting?"Update the existing reservation only with separate permission.":
+      quiet(key)?"One reminder at this time on each listed day.":
+      key==="dailyInput"?"Do the action. Report it separately.":
+      weekly(key)?"Weekly work block.":key==="morning"?"Confirm the next step.":"";
+    row(slot,dates,detail,key,quiet(key)?slot.title:purpose(key));
+    if(checkIn(key) && slot.days.includes(reviewDay)) {
+      const reviews=dates.filter(date=>weekday(date)===reviewDay && date!==plan.start && !Object.values(s.checkpoints).includes(date));
+      if(reviews.length) {
+        row({...slot,days:[reviewDay]},reviews,"Part of the same check-in. No second alert.","review","Weekly review");
+        coveredReview=true;
+      }
+    }
+  }
+  const reviewsLeft=Number.isInteger(reviewDay) && datedRange({date:plan.start,until:through,days:[reviewDay]})
+    .some(date=>date!==plan.start && date>=s.today && !s.reviews[date] && !Object.values(s.checkpoints).includes(date));
+  if(!coveredReview && reviewsLeft) {
+    rows.push({key:"review",label:"Weekly review",when:weekdayNames[reviewDay],status:"uncovered",
+      detail:"The day is agreed. A calendar time has not been verified.",count:0,minutes:0});
+    if(config && !config.days.includes(reviewDay)) issues.push("The "+weekdayNames[reviewDay]+" review has no check-in. Agree a time or a different review day.");
+  }
+  if(config) {
+    issues.push(...scheduleWarnings(s,config));
+    if(config.dua && !preview && !live.dailyDua && config.days.length<7)
+      issues.push("The current du’a reminder covers selected days only. Ask before extending it to every day.");
+  }
+  if(config?.followupMinutes) {
+    // Inside today's grace period the existing reminder is still valid
+    // even though no new reminder can be added after the check-in time.
+    if(!preview) {
+      const todayKey="followup/"+s.today;
+      if(verified(todayKey) && future(saved[todayKey].spec) && !followups.includes(s.today)) followups.unshift(s.today);
+      result.followupDates=followups.filter(date=>verified("followup/"+date));
+    }
+    // During a grace period a change to tomorrow's delay need not move
+    // tonight's already confirmed event. Use the actual checked start time.
+    const dates=preview?followups:result.followupDates;
+    let mixed=false;
+    result.followups=dates.map(date=>{
+      const slot=eveningSlot(config,date);
+      const expected=Date.parse(toUTC(date,slot.time,zone))+minutes(config.followupMinutes);
+      const start=preview?new Date(expected).toISOString():saved["followup/"+date].spec.start_time;
+      if(Date.parse(start)!==expected) mixed=true;
+      return {date,time:wallTime(start,zone),status:preview?"preview":"verified"};
+    });
+    const count=dates.length;
+    const status=!followups.length?"uncovered":preview?"preview":count===followups.length?"verified":"pending";
+    const list=result.followups.map(item=>item.date+" at "+item.time).join(", ");
+    rows.push({key:"followup",label:"Follow-up",when:mixed?list:config.followupMinutes+" min after check-in",status,
+      detail:dates.length?(preview?"Proposed for ":"Checked for ")+list+". Renew at the next conversation.":
+        "No upcoming follow-up verified. Calendar cannot check your log.",
+      count,firstDate:dates[0],lastDate:dates.at(-1),minutes:5});
+  }
+  return result;
+}
+export function scheduleSummary(s, schedule=null) {
+  return summarize(s,schedule ? {...proposal(s,schedule,{}),schedule} : null);
+}
 function destination(s, input) {
   check(idOK(input.calendarId) && input.calendarId!=="primary","Use the actual private calendar identifier.");
   check(typeof input.zone==="string" && input.zone && (!s.plan || s.plan.timeZone===input.zone),"Check the local time zone.");
@@ -283,7 +414,7 @@ function book(s, input) {
       "Ask before moving or removing existing bookings. Confirm the complete list using replace:true.");
   }
   if (s.phone?.config && blocks.length) {
-    events(s,s.phone.config,Date.now(),{...cueOptions(s.phone),holds:blocks});
+    events(s,s.phone.config,Date.now(),{...existingOptions(s.phone),holds:blocks});
   }
   return {ref:old?.ref ?? randomUUID().slice(0,12),calendarId:input.calendarId,zone:input.zone,
     work:input.work,saved:old?.saved ?? {}};
@@ -296,11 +427,11 @@ function proposal(s, config, input, cueOnly=false) {
   const preserve=p?.config?.dua && !cueOnly && isDeepStrictEqual(p.config.dua,config?.dua);
   const keepPrivate=!!p?.config?.dua && cueOptions(p).privateCue;
   const settings=preserve ? cueOptions(p) : {dailyDua:true,privateCue:input.privateCue ?? keepPrivate};
-  const slots=events(s,config,Date.now(),settings);
+  const slots=events(s,config,Date.now(),cueOnly ? {...settings,legacyOrder:true} : settings);
   const existing={...p?.first};
   // Older records predate first dates. Preserve already approved series.
   if (p?.config && !p.first) {
-    for (const slot of events(s,p.config,Date.now(),cueOptions(p))) if (slot.days) existing[slot.key]=slot.date;
+    for (const slot of events(s,p.config,Date.now(),existingOptions(p))) if (slot.days) existing[slot.key]=slot.date;
   }
   // A legacy cue could have started on a later weekday. On explicit
   // expansion before that first date, start on the first approved day.
@@ -320,11 +451,12 @@ function proposal(s, config, input, cueOnly=false) {
       conversions.push({key:"booking/"+block.date,to:slot.key,date:block.date});
     } else holds.push(block);
   }
-  if (holds.length) events(s,config,Date.now(),{...settings,holds});
+  if (holds.length) events(s,config,Date.now(),{...settings,legacyOrder:cueOnly,holds});
   return {proposed,first,conversions,settings};
 }
 function run(command) {
   const s=readStatus(), p=s.phone;
+  if(command==="summary") return scheduleSummary(s);
   if(s.rehearsal && ["status","changes","audit"].includes(command))
     return {revision:s.revision,stage:"rehearsal",pending:[],changes:[],check:[]};
   check(!s.rehearsal || command==="preview","Rehearsal only. Use preview without accounts or calendar writes.");
@@ -335,8 +467,9 @@ function run(command) {
   const input=JSON.parse(data);
   check(input && typeof input==="object" && !Array.isArray(input),"Use a JSON object.");
   if (command==="preview") {
-    const {proposed,conversions}=proposal(s,input.schedule,input);
-    return {revision:s.revision,proposed,conversions,changed:false};
+    const view=proposal(s,input.schedule,input);
+    return {revision:s.revision,proposed:view.proposed,conversions:view.conversions,changed:false,
+      summary:summarize(s,{...view,schedule:input.schedule})};
   }
   check(Number.isSafeInteger(input.revision) && input.revision===s.revision,"Record changed. Read status again.");
   const save=edit=>describe(changeRecord(s.revision,edit),true);
@@ -397,15 +530,18 @@ function run(command) {
     return save(state=>{state.phone.received=true;state.reminders={status:"tested",details:"Calendar test confirmed on phone"};});
   }
   const cueOnly=command==="cue";
-  check(command==="approve" || cueOnly,"Use status, changes, book, audit, test, verify, received, preview, approve, cue, stop or finish.");
+  check(command==="approve" || cueOnly,"Use status, summary, changes, book, audit, test, verify, received, preview, approve, cue, stop or finish.");
   check(p.received && active(s) && p.zone===s.plan.timeZone,"Verify a phone test and an active plan in the same time zone.");
   check(!cueOnly || (p.config && input.times!=null && input.dua===true),"Confirm the reminder title and time on an existing schedule.");
   const config=cueOnly ? {...p.config,dua:input.times} : input.schedule;
-  const {first,conversions,settings}=proposal(s,config,input,cueOnly);
+  const {proposed,first,conversions,settings}=proposal(s,config,input,cueOnly);
   if (config.dua && (cueOnly || !p.config?.dua)) {
     check(first.dua && (!Array.isArray(config.dua) || config.dua.length!==2 || first.dua2),
       "Choose reminder times with at least one occurrence left in this quarter.");
   }
+  check(p.config || proposed.some(slot=>Date.parse(toUTC(slot.date,slot.start,slot.zone))>Date.now() &&
+    (!slot.key.startsWith("work/") || (!s.entries[slot.date] && !s.reviews[slot.date]))),
+    "No approved alert remains in this quarter. Choose a time that still lies ahead.");
   check(cueOnly || !config.personalized || input.showAction===true,"Confirm showing the task in Calendar and on the phone.");
   check(!config.dua || input.dua===true,"Confirm the daily reminder title and time.");
   check(cueOnly || (!config.followupMinutes && !p.config?.followupMinutes) || input.followup===true,

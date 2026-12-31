@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readStatus } from "./record.mjs";
-import { events, toUTC, weekly, checkIn, quiet } from "./phone-events.mjs";
+import { events, toUTC, weekly, checkIn, quiet, scheduleWarnings } from "./phone-events.mjs";
 
 const dir = fileURLToPath(new URL("./private", import.meta.url));
 const output = "phone-reminders.ics";
@@ -82,6 +82,7 @@ function run(command) {
   const prior = latest && Number(latest.slice("phone-test-".length, -4));
   check(!prior || prior <= now, "A phone test is already pending. Check that file and wait for its time.");
   let items;
+  const issues=[];
   if (test) {
     items = [testItem(when, zone)];
     check(!s.plan || items[0].date <= s.checkpoints[90], "The test would fall after day 90.");
@@ -95,13 +96,16 @@ function run(command) {
     check(input.schedule?.dua === null || input.dua === true, "Confirm the daily reminder title and times.");
     check(!Object.hasOwn(input,"privateCue") || typeof input.privateCue === "boolean", "Check the reminder title preference.");
     items = dated(s, input.schedule, now, input.privateCue === true);
+    issues.push(...scheduleWarnings(s,input.schedule));
+    if (!input.schedule.days.includes(s.plan.reviewDay))
+      issues.push("The agreed weekly review has no check-in in this file. Confirm a time before import.");
   }
   check(readStatus().revision === s.revision, "The plan changed. Read it before exporting.");
   mkdirSync(dir, { recursive:true, mode:0o700 });
   check(stat(".").isDirectory(), "Use a private directory in this folder.");
   writeFileSync(join(dir, name), calendar(items, zone, test ? when - 6 * minute : now), { flag:"wx", mode:0o600 });
   return { file:"private/" + name, alerts:items.length, firstDate:items[0].date, lastDate:items.at(-1).date,
-    zone, imported:false, ...(test ? { startTime:new Date(when).toISOString() } : {}),
+    zone, imported:false, ...(test ? { startTime:new Date(when).toISOString() } : {issues}),
     reminder:test ? "Import once in a private calendar. Check the time and confirm the alert appears on your phone."
       : "Import once. Verify the first and last dates, times and phone alerts. Static reminders cannot react to reports or schedule changes." };
 }
