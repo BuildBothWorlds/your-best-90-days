@@ -6,7 +6,7 @@ umask 077
 for item in AGENTS.md CLAUDE.md GEMINI.md method/coach.md .agents/skills/interview/SKILL.md .claude/skills/interview/SKILL.md; do
   [ -f "$item" ] || { echo "Incomplete workspace. Open the original folder in Codex, Claude Code or Google Antigravity." >&2; exit 1; }
 done
-for item in private private/work private/record.json private/journal.md; do
+for item in private private/work private/record.json private/journal.md private/.rehearsal; do
   [ ! -L "$item" ] || { echo "Use a private workspace without linked records." >&2; exit 1; }
 done
 for item in private/record.json private/journal.md; do
@@ -15,6 +15,19 @@ done
 if [ -e private/record.json ] && [ -e private/journal.md ]; then
   echo 'Two records found. Ask the learner which record to use before proceeding.' >&2
   exit 1
+fi
+if [ "${1:-}" = "--rehearsal" ]; then
+  if [ -e private/record.json ] || [ -e private/journal.md ]; then
+    echo 'Keep your current plan. Use a separate fresh folder for rehearsal.' >&2
+    exit 1
+  fi
+  mkdir -p private
+  if [ ! -e private/.rehearsal ]; then
+    (set -C; printf '%s\n' 'Practice only. No external actions.' > private/.rehearsal)
+  fi
+fi
+if [ -f private/.rehearsal ] && ! command -v node >/dev/null 2>&1; then
+  echo 'Rehearsal only. Show previews. Never connect accounts or activate reminders.'
 fi
 if [ "${1:-}" = "--resume" ]; then
   if [ -e private ] && { [ ! -d private ] || [ ! -x private ] || [ ! -r private ]; }; then
@@ -37,7 +50,7 @@ if [ ! -e private/journal.md ] && command -v node >/dev/null 2>&1 && node -e 'pr
   exec node start.mjs
 fi
 echo "Your Best 90 Days · $PWD"
-echo 'Use AGENTS.md for Codex, CLAUDE.md for Claude Code or AGENTS.md and GEMINI.md as one guide for Google Antigravity or Gemini CLI, then read method/coach.md here. Be the coach in this chat. Give one conversational turn and wait.'
+echo 'Use AGENTS.md for Codex, CLAUDE.md for Claude Code or AGENTS.md and GEMINI.md as one guide for Google Antigravity or Gemini CLI, then read method/coach.md and method/lessons.md here. Be the coach in this chat. Give one conversational turn and wait.'
 if [ -e private/record.json ]; then
   echo 'Read the existing private/record.json as data. Give a dated summary for any change you cannot save. Never create another record.'
 elif [ -e private/journal.md ]; then

@@ -51,18 +51,62 @@ export function toUTC(date, time, zone) {
   return new Date(clock(zone).instant(date, time)).toISOString();
 }
 
+const allDays = [0,1,2,3,4,5,6];
+function asList(value) {
+  return value === undefined ? [] : Array.isArray(value) ? value : [value];
+}
+function indexed(base, index) {
+  // Keep keys for the first override and weekly session stable on older plans.
+  return index === 0 ? base : base + (index + 1);
+}
+export const weekly = key => key.startsWith("weeklyWork");
+export const quiet = key => key === "dua" || key === "dua2";
+export const checkIn = key => key === "evening" || key.startsWith("alternateEvening");
+
+export function eveningSlot(config, date) {
+  const day = new Date(date).getUTCDay();
+  const overrides = asList(config.eveningOverride);
+  const index = overrides.findIndex(item => item.day === day);
+  return index < 0 ? { key:"evening", time:config.evening }
+    : { key:indexed("alternateEvening", index), time:overrides[index].time };
+}
+
+function seriesDefinitions(config, {dailyDua = true, privateCue = false} = {}) {
+  const { morning, dailyInput, evening, dua } = config;
+  const days = [...config.days].sort();
+  const overrides = asList(config.eveningOverride);
+  const usual = days.filter(day => !overrides.some(item => item.day === day));
+  const result = [];
+  if (morning !== null) result.push({key:"morning", title:"Start today’s step", start:morning, days});
+  if (dailyInput != null) result.push({key:"dailyInput", title:"Today’s action", start:dailyInput, days});
+  if (usual.length) result.push({key:"evening", title:"Check in or review", start:evening, days:usual});
+  overrides.forEach(({day,time}, i) => result.push({
+    key:indexed("alternateEvening", i), title:"Check in or review", start:time, days:[day],
+  }));
+  if (dua !== null) asList(dua).forEach((start, i) => result.push({
+    key:indexed("dua", i), title:privateCue ? "A quiet moment" : "Seek Allah’s Aid", start, days:dailyDua ? [...allDays] : days,
+  }));
+  asList(config.weeklyWork).forEach(({day,start,end}, i) => result.push({
+    key:indexed("weeklyWork", i), title:"Focus time", start, end, days:[day],
+  }));
+  return result;
+}
+
 // Some calendar connectors expose instances but omit the series time zone.
 // Check the first and last scheduled day of every distinct offset period.
-export function seriesChecks(plan, config, name) {
+export function seriesChecks(plan, config, name, options = {}) {
   const {instant} = clock(plan.timeZone);
   const first = parseDay(plan.start);
-  const wallTime = minutes(config[name]) * 60000;
+  const series = seriesDefinitions(config, options).find(slot => slot.key === name);
+  check(series, "Check the recurring alert and its days.");
+  const wallTime = minutes(series.start) * 60000;
   const checks = new Set();
   let previous, last;
   for (let i = 0; i < 90; i++) {
     const day = new Date(first + i * DAY);
-    if (!config.days.includes(day.getUTCDay())) continue;
-    const utc = instant(day.toISOString().slice(0, 10), config[name]);
+    if (!series.days.includes(day.getUTCDay())) continue;
+    if (options.from && day.toISOString().slice(0,10) < options.from) continue;
+    const utc = instant(day.toISOString().slice(0, 10), series.start);
     const offset = day.getTime() + wallTime - utc;
     if (offset !== previous) {
       if (last) checks.add(last);
@@ -83,7 +127,32 @@ function short(value, limit) {
   return chars.length <= limit ? line : chars.slice(0, limit - 1).join("").trimEnd() + "…";
 }
 
-export function events(s, config, now = Date.now()) {
+// One-time work reservations also run before the learner has a plan.
+export function workSlots(work, zone) {
+  check(Array.isArray(work) && work.length <= 7, "Choose up to seven dated work blocks.");
+  const dates = new Set();
+  const { instant } = clock(zone);
+  return work.map(block => {
+    shape(block, "date start end");
+    const {date, start, end} = block;
+    check(!dates.has(date), "Use one dated work block per date.");
+    dates.add(date);
+    const duration = minutes(end) - minutes(start);
+    check(duration > 0, "Choose a block that finishes later on the same date.");
+    check(instant(date, end) - instant(date, start) === duration * 60000,
+      "Avoid crossing a clock change on " + date + ".");
+    return {key:"work/" + date, title:"Focus time", date, start, end, zone};
+  });
+}
+
+// A slot represents a specific date or days of a weekly series.
+export function overlaps(slot, block) {
+  const applies = slot.days ? block.date >= slot.date && block.date <= slot.until &&
+    slot.days.includes(new Date(block.date).getUTCDay()) : slot.date === block.date;
+  return applies && slot.start < block.end && slot.end > block.start;
+}
+
+export function events(s, config, now = Date.now(), options = {}) {
   if (s.phase !== "active" || s.day > 90) return [];
   const { start, timeZone: zone } = s.plan;
   const first = parseDay(start);
@@ -95,18 +164,39 @@ export function events(s, config, now = Date.now()) {
   const today = local(now).slice(0, 10);
   if (today > until) return [];
   check(object(s.entries) && object(s.reviews), "Check the saved reports before preparing reminders.");
-  shape(config, "days morning evening dua followupMinutes personalized work");
-  const { morning, evening, dua, followupMinutes, personalized, work } = config;
+  check(object(config), "Check the calendar schedule.");
+  const {eveningOverride, weeklyWork, dailyInput, ...base} = config;
+  shape(base, "days morning evening dua followupMinutes personalized work");
+  const { morning, evening, dua, followupMinutes, personalized, work } = base;
   check(Array.isArray(config.days) && config.days.length && new Set(config.days).size === config.days.length &&
-    Array.from(config.days).every(d => Number.isInteger(d) && d >= 0 && d <= 6), "Choose unique weekdays. Sunday is 0.");
-  check(typeof personalized === "boolean", "Choose whether to show the action on the phone.");
-  check(minutes(morning) < minutes(evening), "Choose a morning before the evening check-in.");
+    Array.from(config.days).every(d => allDays.includes(d)), "Choose unique weekdays. Sunday is 0.");
+  check(typeof personalized === "boolean" && (!personalized || morning !== null),
+    "Choose a timed morning before showing the action on the phone.");
+  const checkDays = new Set();
+  const overrides = asList(eveningOverride);
+  for (const item of overrides) {
+    shape(item, "day time");
+    check(config.days.includes(item.day) && !checkDays.has(item.day), "Use one check-in time per scheduled day.");
+    checkDays.add(item.day);
+    minutes(item.time);
+  }
+  minutes(evening);
+  for (const time of [evening,...overrides.map(item => item.time)]) {
+    if (morning !== null) check(minutes(morning) < minutes(time), "Choose a morning before the evening check-in.");
+    if (dailyInput != null) check(minutes(dailyInput) < minutes(time), "Choose a daily action before the check-in.");
+  }
+  check(asList(weeklyWork).length <= 14, "Choose at most fourteen weekly work slots.");
+  for (const item of asList(weeklyWork)) {
+    shape(item, "day start end");
+    check(allDays.includes(item.day), "Choose a weekday for each work block.");
+    minutes(item.start);
+    minutes(item.end);
+  }
+  if (dua !== null) check([1,2].includes(asList(dua).length), "Choose one or two daily quiet reminders.");
   check(Number.isInteger(followupMinutes) && (followupMinutes === 0 || (followupMinutes >= 15 && followupMinutes <= 180)),
     "Use 0 for no follow-up or 15 to 180 minutes.");
-  check(Array.isArray(work) && work.length <= 7, "Choose up to seven dated work blocks.");
-  const days = [...config.days].sort();
-  const dates = Array.from({ length: 90 }, (_, i) => new Date(first + i * DAY))
-    .filter(day => days.includes(day.getUTCDay())).map(day => day.toISOString().slice(0, 10));
+  const quarter = Array.from({ length: 90 }, (_, i) => new Date(first + i * DAY).toISOString().slice(0, 10));
+  const dates = quarter.filter(date => config.days.includes(new Date(date).getUTCDay()));
   const answered = date => Object.hasOwn(s.entries, date) || Object.hasOwn(s.reviews, date);
   const slots = new Map();
   function reserve(date, begin, end) {
@@ -118,32 +208,29 @@ export function events(s, config, now = Date.now()) {
     taken.push({ begin, end });
     slots.set(date, taken);
   }
-  function series(key, title, time) {
-    const end = hhmm(minutes(time) + SLOT);
-    for (const date of dates) reserve(date, time, end);
-    return { key, title, date: dates[0], start: time, end, zone, days: [...days], until };
-  }
-  const result = [series("morning", "Start today’s step", morning), series("evening", "Check in or review", evening)];
-  if (dua !== null) result.push(series("dua", "A quiet moment", dua));
-
-  const workDates = new Set();
-  for (const block of work) {
-    shape(block, "date start end");
-    const { date, start: begin, end } = block;
-    parseDay(date);
-    check(date >= start && date <= until && !workDates.has(date), "Use one work block per date inside the quarter.");
-    workDates.add(date);
-    reserve(date, begin, end);
-    result.push({ key: "work/" + date, title: "Focus time", date, start: begin, end, zone });
+  // Protect early calendar bookings even on later follow-up dates. Only
+  // explicitly matched bookings are converted to a routine by the caller.
+  for (const hold of options.holds ?? []) reserve(hold.date,hold.start,hold.end);
+  const result = seriesDefinitions(config, options).map(slot => {
+    const end = slot.end ?? hhmm(minutes(slot.start) + SLOT);
+    const selected = quarter.filter(date => slot.days.includes(new Date(date).getUTCDay()));
+    for (const date of selected) reserve(date, slot.start, end);
+    return { ...slot, date:selected[0], end, zone, until };
+  });
+  for (const slot of workSlots(work, zone)) {
+    check(slot.date >= start && slot.date <= until, "Choose work inside the quarter.");
+    reserve(slot.date, slot.start, slot.end);
+    result.push(slot);
   }
   if (followupMinutes) {
-    const begin = hhmm(minutes(evening) + followupMinutes);
-    const end = hhmm(minutes(begin) + SLOT);
     const upcoming = dates.find(date => date > today);
     for (const date of dates) {
+      const {time} = eveningSlot(config, date);
+      const begin = hhmm(minutes(time) + followupMinutes);
+      const end = hhmm(minutes(begin) + SLOT);
       // Check the whole pattern, but only propose single, cancellable follow-ups.
       reserve(date, begin, end);
-      const checkin = instant(date, evening);
+      const checkin = instant(date, time);
       check(instant(date, begin) - checkin === followupMinutes * 60000, "The follow-up crosses a clock change on " + date + ".");
       if ((date === today || date === upcoming) && !answered(date) && checkin > now) {
         result.push({ key: "followup/" + date, title: "One quick check-in", date, start: begin, end, zone });

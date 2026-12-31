@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readStatus } from "./record.mjs";
-import { events, toUTC } from "./phone-events.mjs";
+import { events, toUTC, weekly, checkIn, quiet } from "./phone-events.mjs";
 
 const dir = fileURLToPath(new URL("./private", import.meta.url));
 const output = "phone-reminders.ics";
@@ -22,7 +22,7 @@ function calendar(items, zone, issued) {
     const uid = createHash("sha256").update(JSON.stringify([import.meta.url, zone, key, start])).digest("hex").slice(0, 32);
     rows.push("BEGIN:VEVENT", "UID:" + uid + "@buildbothworlds.com", "DTSTAMP:" + stamp(issued),
       "DTSTART:" + stamp(start), "DTEND:" + stamp(end), "CLASS:PRIVATE",
-      "TRANSP:" + (key.startsWith("work/") ? "OPAQUE" : "TRANSPARENT"), "SUMMARY:" + title,
+      "TRANSP:" + (key.startsWith("work/") || weekly(key) ? "OPAQUE" : "TRANSPARENT"), "SUMMARY:" + title,
       "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT0S", "DESCRIPTION:" + title, "END:VALARM", "END:VEVENT");
   }
   return [...rows, "END:VCALENDAR", ""].join("\r\n");
@@ -33,17 +33,22 @@ function testItem(start, zone) {
   const date = ["year","month","day"].map(type => parts.find(part => part.type === type).value).join("-");
   return { key:"test", title:"Reminder test", start, end:start + 5 * minute, date };
 }
-function dated(s, schedule, now) {
+function dated(s, schedule, now, privateCue) {
   check(schedule?.personalized === false && schedule.followupMinutes === 0,
     "Use neutral titles and no follow-ups for a static calendar file.");
   const items = [];
-  for (const slot of events(s, schedule, now)) {
+  const holds = s.bookings?.work ?? [];
+  check(!holds.length || s.bookings.zone === s.plan.timeZone, "Check existing booking times before importing.");
+  check(!s.bookings || !Object.values(s.bookings.saved).some(row => Date.parse(row.spec.start_time) > now &&
+    !holds.some(block => toUTC(block.date,block.start,s.bookings.zone) === row.spec.start_time)),
+    "Reconcile pending reservations before importing.");
+  for (const slot of events(s, schedule, now, {privateCue,holds})) {
     for (let ms = Date.parse(slot.date); ms <= Date.parse(slot.until ?? slot.date); ms += 86400000) {
       const day = new Date(ms);
       if (slot.days && !slot.days.includes(day.getUTCDay())) continue;
       const date = day.toISOString().slice(0, 10);
       const answered = s.entries[date] || s.reviews[date];
-      if (answered && slot.key !== "dua" && !(slot.key === "evening" && date === s.today && s.reviewDue)) continue;
+      if (answered && !quiet(slot.key) && !weekly(slot.key) && !(checkIn(slot.key) && date === s.today && s.reviewDue)) continue;
       const start = Date.parse(toUTC(date, slot.start, slot.zone));
       if (start <= now) continue;
       items.push({ date, key:slot.key, title:slot.title, start, end:Date.parse(toUTC(date, slot.end, slot.zone)) });
@@ -58,9 +63,10 @@ function run(command) {
   const raw = readFileSync(0, "utf8");
   check(Buffer.byteLength(raw) < 16000, "Use a short schedule.");
   const input = JSON.parse(raw);
-  const fields = test ? ["revision","confirmed","zone"] : ["revision","confirmed","received","schedule","dua"];
+  const fields = test ? ["revision","confirmed","zone"] : ["revision","confirmed","received","schedule","dua","privateCue"];
   check(input && Object.keys(input).every(key => fields.includes(key)), "Check the phone calendar fields.");
   const s = readStatus();
+  check(!s.rehearsal,"Rehearsal only. Do not import or send alerts.");
   check(input.revision === s.revision && input.confirmed === true, "Ask for approval and use the latest revision.");
   check(!s.phone && !s.desktop?.testAt && !s.desktop?.enabled && !s.desktop?.cleanup && s.reminders.status === "off",
     "Check the existing test or reminder routine before adding another.");
@@ -86,8 +92,9 @@ function run(command) {
     const info = stat(latest);
     check(info?.isFile() && info.nlink === 1 && info.size === Buffer.byteLength(expected) &&
       readFileSync(join(dir, latest), "utf8") === expected, "Use a verified test in this folder and time zone.");
-    check(input.schedule?.dua === null || input.dua === true, "Ask separately before adding a quiet cue.");
-    items = dated(s, input.schedule, now);
+    check(input.schedule?.dua === null || input.dua === true, "Confirm the daily reminder title and times.");
+    check(!Object.hasOwn(input,"privateCue") || typeof input.privateCue === "boolean", "Check the reminder title preference.");
+    items = dated(s, input.schedule, now, input.privateCue === true);
   }
   check(readStatus().revision === s.revision, "The plan changed. Read it before exporting.");
   mkdirSync(dir, { recursive:true, mode:0o700 });

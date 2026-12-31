@@ -1,9 +1,9 @@
 // Optional local view. No HTTP server, no network calls and no new source of truth.
 // Refresh the same private HTML file when the authoritative record changes.
 import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { progress, readStatus } from "./record.mjs";
 
 const root = dirname(realpathSync(fileURLToPath(import.meta.url)));
 const home = join(root,"private");
@@ -21,16 +21,23 @@ function render(){
   } catch(e) { if(e.code!=="ENOENT") throw e; bytes=""; }
   const key=bytes+"|"+new Date().toISOString().slice(0,16);
   if (last===key) return;
-  const run=spawnSync(process.execPath,["record.mjs","status"],{cwd:root,encoding:"utf8",maxBuffer:8*1024*1024});
-  if(run.status!==0) throw Error("Couldn’t confirm your latest record. Check node record.mjs status.");
-  const s=JSON.parse(run.stdout);
+  let s;
+  try { s=readStatus(); }
+  catch { throw Error("Couldn’t confirm your latest record. Check node record.mjs status."); }
+  const summary=progress(s);
+  const {counts,lastReturn,unreportedDays,completionPercent,measured}=summary;
   const entries=Object.values(s.entries).sort((a,b)=>b.date.localeCompare(a.date));
   const title=s.plan?.goal || (s.phase==="paused"?"Your interview is saved":"Your first conversation");
   const overdue=s.next && s.next.date<s.today;
   const heading=s.phase==="closed"?"Day 90":overdue?"Last agreed action":s.next?"Next action":"Continue in your AI";
   const step=s.phase==="closed"?"Reflect on your results":s.next?.action||s.interview?.question||
     (s.reviewDue==="weekly"?"Review your week":s.reviewDue?"Review day "+s.reviewDue:s.plan?"Agree your next action":"Start your interview");
-  const cards=[["Day 90",s.target||s.plan?.proof||"To choose together"],["This week",s.week||"To agree"],["Completed",entries.filter(e=>e.status==="done").length+" of "+entries.length+" reports"]];
+  const cards=[["Day 90",s.target||s.plan?.proof||"To choose together"],["This week",s.week||"To agree"],["Completed",counts.done+" of "+entries.length+" reports"]];
+  const reported=completionPercent===null ? "No work reports yet" :
+    completionPercent+"% completed across "+measured+" reported work "+(measured===1?"day":"days");
+  const kept=summary.commitments;
+  const agreed=kept.measured ? "Of those reports, "+kept.measured+" had a dated commitment. You kept "+kept.done+"." : "";
+  const returned=lastReturn ? "After a block or miss on "+lastReturn.from+", you reported work again on "+lastReturn.on+" ("+lastReturn.days+" "+(lastReturn.days===1?"day":"days")+" later)." : "";
   const html=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="3"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>Your Best 90 Days · Progress</title>
@@ -41,6 +48,11 @@ function render(){
 <section><small>${heading}</small><b>${escape(step)}</b>${s.next&&s.phase!=="closed"?escape(s.next.date+" · "+s.next.time):""}</section>
 ${s.reminders.needsStopCheck?"<p>Check that your reminders have ended. Your calendar or reminder app can confirm this.</p>":""}
 <div>${cards.map(([k,v])=>"<article><small>"+k+"</small><b>"+escape(v)+"</b></article>").join("")}</div>
+${s.plan?`<article>
+<small>Reported work · Rest excluded</small><b>${escape(reported)}</b>
+${counts.done} done · ${counts.partial} partial · ${counts.blocked} blocked · ${counts.missed} missed · ${counts.rest} rest
+<p>${escape(agreed)} ${unreportedDays} earlier ${unreportedDays===1?"date has":"dates have"} no daily report. ${escape(returned)}</p>
+<small>Next conversation</small><b>${escape(summary.focus)}</b></article>`:""}
 <h2>Recent check-ins</h2>${entries.slice(0,7).map(e=>"<p><small>"+escape(e.date)+" · "+escape(e.status)+"</small><br>"+escape(e.evidence)+"</p>").join("")||"<p>Your first confirmed check-in will appear here.</p>"}
 <footer>Last read ${escape(new Date().toLocaleString())} · Local record · Keep the progress command running for updates.</footer></main></html>`;
   const temp=file+"."+process.pid+".tmp";

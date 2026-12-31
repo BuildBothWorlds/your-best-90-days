@@ -1,30 +1,40 @@
 // Plan Google Calendar writes for the host's authorized Calendar connector.
 // No tokens, network, background access or calendar changes in this program.
 // Verify each connector read-back against the latest approved record.
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { readStatus, changeRecord } from "./record.mjs";
-import { events, seriesChecks, toUTC } from "./phone-events.mjs";
+import { events, seriesChecks, toUTC, workSlots, weekly, quiet, eveningSlot, overlaps } from "./phone-events.mjs";
 
 const weekdays = ["SU","MO","TU","WE","TH","FR","SA"];
 const stamp = iso => iso.slice(0,19).replace(/[-:]/g,"") + "Z";
 const focus = key => key.startsWith("focus/");
-const instance = key => focus(key) || key.startsWith("quiet/");
+const booking = key => key.startsWith("booking/");
+const instance = key => focus(key) || key.startsWith("quiet/") || key.startsWith("input/");
+const parentKey = (config, key) => focus(key) ? "morning" : key.startsWith("input/") ? "dailyInput" : eveningSlot(config, key.split("/")[1]).key;
+const working = key => key.startsWith("work/") || weekly(key);
 const idOK = id => typeof id === "string" && /^[A-Za-z0-9_.@+%-]{1,512}$/.test(id);
 const minutes = n => n * 60000;
 const alert = {use_default:false,overrides:[{method:"popup",minutes:0}]};
 function check(ok,message) { if(!ok) throw Error(message); }
 function active(s) { return s.phase === "active" && s.day <= 90; }
 function future(spec) { return Date.parse(spec.start_time) > Date.now(); }
+// An older schedule must keep its original title and weekdays until the
+// learner explicitly approves a change. A fresh test never grants that scope.
+function cueOptions(p) {
+  return {dailyDua:!!p.dailyDua,privateCue:!p.dailyDua || !!p.privateCue};
+}
 function prepare(p, slot) {
   const {date,start,end,zone,key,title,days,until} = slot;
-  const marker = "YB90 " + p.ref + " " + (focus(key) ? "morning" : key);
+  const markerKey = quiet(key) && p.dailyDua ? (key === "dua" ? "cue1" : "cue2") : focus(key) ? "morning" : key;
+  const marker = "YB90 " + p.ref + " " + markerKey;
   const event = {
     calendar_id:p.calendarId, title, description:marker, timezone_str:zone,
     start_time:toUTC(date,start,zone), end_time:toUTC(date,end,zone),
-    visibility:"private", transparency:key.startsWith("work/")?"opaque":"transparent",
-    reminders:alert, add_google_meet:false, notify:false,
+    visibility:"private", transparency:working(key) || booking(key) ? "opaque":"transparent",
+    reminders:booking(key) ? {use_default:false,overrides:[]} : alert, add_google_meet:false, notify:false,
   };
   if (days) {
     // A local DTSTART with its named zone is necessary to keep a weekly
@@ -34,7 +44,25 @@ function prepare(p, slot) {
   }
   return event;
 }
-function queue(s) {
+// A recurring block first agreed partway through a quarter starts at its
+// next actual occurrence. Keep that start date stable on every later sync.
+function firstDates(slots, current = {}) {
+  const first = {...current};
+  for (const slot of slots) {
+    if (!slot.days || Object.hasOwn(first, slot.key)) continue;
+    let date = slot.date;
+    while (date <= slot.until && (!slot.days.includes(new Date(date).getUTCDay()) ||
+      Date.parse(toUTC(date,slot.start,slot.zone)) <= Date.now())) {
+      date = new Date(Date.parse(date) + 86400000).toISOString().slice(0,10);
+    }
+    first[slot.key] = date <= slot.until ? date : null;
+  }
+  return first;
+}
+function fromFirst(slots, first = {}) {
+  return slots.filter(slot => first[slot.key] !== null).map(slot => first[slot.key] ? {...slot,date:first[slot.key]} : slot);
+}
+function phoneQueue(s) {
   const p=s.phone;
   if (!p) return [];
   const saved=p.saved;
@@ -44,19 +72,25 @@ function queue(s) {
   const stopping=p.stopping || (p.config && !active(s));
   if (!stopping && !p.received && !saved.test && future(p.test)) desired.set("test",p.test);
   if (!stopping && p.config) {
-    for(const slot of events(s,p.config)) {
+    for(const slot of fromFirst(events(s,p.config,Date.now(),cueOptions(p)),p.first)) {
       if(slot.key.startsWith("work/") && (s.entries[slot.date] || s.reviews[slot.date])) continue;
       const spec=prepare(p,slot);
       if (slot.days || future(spec)) desired.set(slot.key,spec);
     }
   }
   if (!stopping && p.config && answered && p.config.days.includes(new Date(s.today).getUTCDay())) {
-    for (const name of ["morning","evening"]) {
-      if(name==="evening" && s.reviewDue) continue;
-      const base=desired.get(name);
-      const start=toUTC(s.today,p.config[name],p.zone);
-      if (!base || Date.parse(start)<=Date.now()) continue;
-      const key=(name==="morning"?"focus/":"quiet/")+s.today;
+    const evening=eveningSlot(p.config,s.today);
+    for (const [parent, time, prefix] of [
+      ["morning", p.config.morning, "focus/"],
+      ["dailyInput", p.config.dailyInput, "input/"],
+      [evening.key, evening.time, "quiet/"],
+    ]) {
+      if (prefix==="quiet/" && s.reviewDue) continue;
+      const base=desired.get(parent);
+      if (!base || !time) continue;
+      const start=toUTC(s.today,time,p.zone);
+      if (Date.parse(start)<=Date.now() || Date.parse(start)<Date.parse(base.start_time)) continue;
+      const key=prefix+s.today;
       const single={...base,start_time:start,end_time:new Date(Date.parse(start)+minutes(5)).toISOString(),
         reminders:{use_default:false,overrides:[]}};
       delete single.recurrence;
@@ -70,7 +104,7 @@ function queue(s) {
     if (instance(key)) {
       // Reset a superseded future exception without touching other mornings.
       if (!stopping) {
-        const parent=focus(key)?"morning":"evening";
+        const parent=parentKey(p.config,key);
         const base=desired.get(parent);
         if (base) edits.push({key,op:"restore",id,series:saved[parent].id,event:{...spec,title:base.title,reminders:alert}});
       }
@@ -87,11 +121,15 @@ function queue(s) {
     edits.push({key,op,id,calendar_id:p.calendarId,description:spec.description,
       series:!!spec.recurrence,prior:spec});
   }
+  return reconcile(p,desired,edits);
+}
+function reconcile(p,desired,edits) {
+  const saved=p.saved;
   for(const [key,event] of desired) {
     const old=saved[key];
     if (old && isDeepStrictEqual(old.spec,event)) continue;
     if (instance(key)) {
-      const parent=focus(key)?"morning":"evening";
+      const parent=parentKey(p.config,key);
       if (!saved[parent]) continue; // read back the master before addressing an instance
       edits.push({key,op:"instance",id:old?.id,series:saved[parent].id,event});
     } else if (old) {
@@ -100,6 +138,24 @@ function queue(s) {
   }
   return edits;
 }
+// Silent calendar reservations have a separate owner. Neither a failed
+// phone test nor stopping a reminder routine can clear an unrelated booking.
+function bookingQueue(s) {
+  const b=s.bookings;
+  if (!b) return [];
+  const desired=new Map(), edits=[];
+  for (const slot of workSlots(b.work,b.zone)) {
+    const key="booking/"+slot.date;
+    const event=prepare(b,{...slot,key});
+    if (future(event)) desired.set(key,event);
+  }
+  for (const [key,{id,spec}] of Object.entries(b.saved)) {
+    if (desired.has(key) || !future(spec)) continue;
+    edits.push({key,op:"remove",id,calendar_id:b.calendarId,description:spec.description,series:false,prior:spec});
+  }
+  return reconcile(b,desired,edits);
+}
+function queue(s) { return [...bookingQueue(s),...phoneQueue(s)]; }
 function cleanSpec(event) {
   const result={...event};
   delete result.attendees;
@@ -115,11 +171,13 @@ function rules(rules) {
 }
 function withChecks(s,changes) {
   return changes.map(change=>change.event?.recurrence
-    ? {...change,readTimes:seriesChecks(s.plan,s.phone.config,change.key)}
+    ? {...change,readTimes:seriesChecks(s.plan,s.phone.config,change.key,{...cueOptions(s.phone),from:s.phone.first?.[change.key]})}
     : change);
 }
-function verify(p, change, proof) {
+function verify(state, change, proof) {
   const {key,op,id}=change;
+  const p=booking(key) ? state.bookings : state.phone;
+  const other=booking(key) ? state.phone : state.bookings;
   check(proof.calendarId===p.calendarId,"Wrong calendar. Check the connected account.");
   if (op==="end-series") {
     check(proof.noFuture===true && proof.id===id,"Check the series has no future instances. Preserve its history.");
@@ -133,7 +191,7 @@ function verify(p, change, proof) {
   }
   const item=proof.event, spec=cleanSpec(change.event);
   check(idOK(item?.id) && (!id || item.id===id) && item.status==="confirmed","Read back the intended confirmed event.");
-  check(!Object.entries(p.saved).some(([k,v])=>k!==key && item.id===v.id),"This event already belongs to another slot.");
+  check(!Object.entries({...other?.saved,...p.saved}).some(([k,v])=>k!==key && item.id===v.id),"This event already belongs to another slot.");
   check(item.summary===spec.title && item.description===spec.description && item.visibility==="private"
     && Array.isArray(item.attendees) && !item.attendees.length && !item.hangout_link && !item.conference_id,
     "Check the title, private marker, visibility, guests and meeting link.");
@@ -168,27 +226,108 @@ function verify(p, change, proof) {
 function audit(s) {
   const pending=new Set(queue(s).map(c=>c.key));
   const found=[];
-  for(const [key,{id,spec,checkedAt}] of Object.entries(s.phone?.saved ?? {})) {
+  for(const [key,{id,spec,checkedAt}] of Object.entries({...s.bookings?.saved,...s.phone?.saved})) {
     if(key==="test" || pending.has(key) || (!spec.recurrence && !future(spec))) continue;
-    const series=instance(key) ? s.phone.saved[focus(key)?"morning":"evening"]?.id : undefined;
+    const series=instance(key) ? s.phone.saved[parentKey(s.phone.config,key)]?.id : undefined;
     found.push({key,id,op:"read",series,event:spec,checkedAt});
   }
   return found;
 }
-function describe(s,include=false) {
+export function describe(s,include=false) {
   const p=s.phone;
-  const changes=queue(s);
+  const reservations=bookingQueue(s);
+  const alerts=phoneQueue(s);
+  const changes=[...reservations,...alerts];
+  const b=s.bookings;
+  const bookings=b && {calendarId:b.calendarId,zone:b.zone,work:b.work,
+    stage:reservations.length?"sync-needed":Object.values(b.saved).some(row=>future(row.spec))?"verified":"elapsed",
+    pending:reservations.map(c=>c.key)};
   const stage=!p?"off":p.stopping || (p.config && !active(s))?"verify-stop":
     !p.received?(p.saved.test?"awaiting-receipt":future(p.test)?"test-pending":"test-expired"):
-    !p.config?"phone-tested":changes.length?"sync-needed":"verified";
-  return {revision:s.revision,stage,calendarId:p?.calendarId,zone:p?.zone,received:!!p?.received,
+    !p.config?"phone-tested":alerts.length?"sync-needed":"verified";
+  return {revision:s.revision,stage,calendarId:p?.calendarId,zone:p?.zone,received:!!p?.received,bookings,
+    ...(p?.config?.dua ? {dailyDua:!!p.dailyDua,privateCue:cueOptions(p).privateCue} : {}),
     evidence:"Local receipts only. Use audit for a fresh provider check.",
     schedule:p?.config,through:p?.config?s.checkpoints[90]:undefined,
     pending:changes.map(c=>c.key),...(include?{changes:withChecks(s,changes)}:{}),
     ...(p?.config?{calendarFollowup:"Only booked dated reminders can fire. A saved reply requires verified cancellation."}:{})};
 }
+function destination(s, input) {
+  check(idOK(input.calendarId) && input.calendarId!=="primary","Use the actual private calendar identifier.");
+  check(typeof input.zone==="string" && input.zone && (!s.plan || s.plan.timeZone===input.zone),"Check the local time zone.");
+  new Intl.DateTimeFormat("en",{timeZone:input.zone});
+  for (const owner of [s.bookings,s.phone]) {
+    check(!owner || (input.calendarId===owner.calendarId && input.zone===owner.zone),
+      "Use the same calendar and time zone or first resolve existing bookings and tests.");
+  }
+}
+function book(s, input) {
+  const old=s.bookings;
+  const blocks=workSlots(input.work,input.zone);
+  // If the agreed plan uses a different zone, allow the learner to
+  // clear the earlier reservations in their original calendar first.
+  destination(blocks.length ? s : {bookings:old},input);
+  check(old || blocks.length,"Choose a work slot first.");
+  check(!blocks.length || !s.plan || active(s),"This quarter has ended.");
+  for (const block of blocks) {
+    check(Date.parse(toUTC(block.date,block.start,input.zone))>Date.now(),"Choose an upcoming work block.");
+    check(!s.plan || (block.date >= s.plan.start && block.date <= s.checkpoints[90]),"Choose work inside the quarter.");
+    // A moved session keeps its ID, but a past meeting is never repurposed.
+    const prior=old?.saved["booking/"+block.date];
+    check(!prior || future(prior.spec),"Keep past work intact.");
+  }
+  if (old && !isDeepStrictEqual(input.work,old.work)) {
+    check(!bookingQueue(s).length,"Resolve outstanding bookings before changing their times.");
+    const futureBlocks=old.work.filter(b=>Date.parse(toUTC(b.date,b.start,old.zone))>Date.now());
+    check(input.replace===true || futureBlocks.every(b=>input.work.some(x=>isDeepStrictEqual(x,b))),
+      "Ask before moving or removing existing bookings. Confirm the complete list using replace:true.");
+  }
+  if (s.phone?.config && blocks.length) {
+    events(s,s.phone.config,Date.now(),{...cueOptions(s.phone),holds:blocks});
+  }
+  return {ref:old?.ref ?? randomUUID().slice(0,12),calendarId:input.calendarId,zone:input.zone,
+    work:input.work,saved:old?.saved ?? {}};
+}
+function proposal(s, config, input, cueOnly=false) {
+  const p=s.phone;
+  check(active(s),"Agree a current plan first.");
+  if (Object.hasOwn(input,"privateCue")) check(typeof input.privateCue==="boolean","Check the reminder title preference.");
+  // Routine edits without a new cue decision preserve the original visibility.
+  const preserve=p?.config?.dua && !cueOnly && isDeepStrictEqual(p.config.dua,config?.dua);
+  const keepPrivate=!!p?.config?.dua && cueOptions(p).privateCue;
+  const settings=preserve ? cueOptions(p) : {dailyDua:true,privateCue:input.privateCue ?? keepPrivate};
+  const slots=events(s,config,Date.now(),settings);
+  const existing={...p?.first};
+  // Older records predate first dates. Preserve already approved series.
+  if (p?.config && !p.first) {
+    for (const slot of events(s,p.config,Date.now(),cueOptions(p))) if (slot.days) existing[slot.key]=slot.date;
+  }
+  // A legacy cue could have started on a later weekday. On explicit
+  // expansion before that first date, start on the first approved day.
+  if (p?.config?.dua && !p.dailyDua && settings.dailyDua && p.saved.dua && future(p.saved.dua.spec)) delete existing.dua;
+  const first=firstDates(slots,existing);
+  const proposed=fromFirst(slots,first);
+  const conversions=[];
+  const holds=[];
+  for (const block of s.bookings?.work ?? []) {
+    if (Date.parse(toUTC(block.date,block.start,s.bookings.zone))<=Date.now()) continue;
+    check(s.bookings.zone===s.plan.timeZone,"Resolve the time zone of your earlier bookings first.");
+    const slot=proposed.find(item=>working(item.key) && overlaps(item,block));
+    if (slot) {
+      check(slot.date===block.date && slot.start===block.start && slot.end===block.end &&
+        !(slot.key.startsWith("work/") && (s.entries[block.date] || s.reviews[block.date])),
+        "An earlier booking overlaps. Match its exact time and first date, or resolve it separately.");
+      conversions.push({key:"booking/"+block.date,to:slot.key,date:block.date});
+    } else holds.push(block);
+  }
+  if (holds.length) events(s,config,Date.now(),{...settings,holds});
+  return {proposed,first,conversions,settings};
+}
 function run(command) {
   const s=readStatus(), p=s.phone;
+  if(s.rehearsal && ["status","changes","audit"].includes(command))
+    return {revision:s.revision,stage:"rehearsal",pending:[],changes:[],check:[]};
+  check(!s.rehearsal || command==="preview","Rehearsal only. Use preview without accounts or calendar writes.");
   if(command==="audit") return {revision:s.revision,check:withChecks(s,audit(s))};
   if(command==="status" || command==="changes") return describe(s,command==="changes");
   const data=readFileSync(0,"utf8");
@@ -196,37 +335,45 @@ function run(command) {
   const input=JSON.parse(data);
   check(input && typeof input==="object" && !Array.isArray(input),"Use a JSON object.");
   if (command==="preview") {
-    check(active(s),"Agree a current plan first.");
-    return {revision:s.revision, proposed:events(s,input.schedule),changed:false};
+    const {proposed,conversions}=proposal(s,input.schedule,input);
+    return {revision:s.revision,proposed,conversions,changed:false};
   }
   check(Number.isSafeInteger(input.revision) && input.revision===s.revision,"Record changed. Read status again.");
   const save=edit=>describe(changeRecord(s.revision,edit),true);
   if(command==="verify") {
-    check(p && Array.isArray(input.records) && input.records.length,"Read back one or more calendar events first.");
+    check((p || s.bookings) && Array.isArray(input.records) && input.records.length,"Read back one or more calendar events first.");
     const changes=withChecks(s,[...queue(s),...audit(s)]);
     return save(state=>{
       const used=new Set();
       for(const record of input.records) {
         const target=changes.find(c=>c.key===record.key);
         check(target && !used.has(target.key),"Unexpected or stale event. Check current changes.");
-        verify(state.phone,target,record);
+        verify(state,target,record);
         used.add(target.key);
       }
-      if(state.phone.config && !state.phone.stopping && active(s)) {
-        const remaining=queue({...s,phone:state.phone});
+      if (state.bookings && !state.bookings.work.length && !bookingQueue(state).length) delete state.bookings;
+      if(state.phone?.config && !state.phone.stopping && active(s)) {
+        const remaining=phoneQueue({...s,phone:state.phone});
         if (!remaining.length) state.reminders={status:"on",details:"Google Calendar · verified schedule through "+s.checkpoints[90]};
       }
     });
   }
   check(input.confirmed===true,"Ask for explicit permission before this step.");
+  if(command==="book") {
+    const bookings=book(s,input);
+    return save(state=>{
+      if (!bookings.work.length && !bookingQueue({...s,bookings}).length) delete state.bookings;
+      else state.bookings=bookings;
+    });
+  }
   if(command==="test") {
-    check(!p && s.reminders.status==="off" && !s.desktop?.enabled && !s.desktop?.testAt && !s.desktop?.cleanup,
+    const retry=input.retry===true && p && !p.received && !p.config && !p.stopping && !future(p.test);
+    check((!p || retry) && s.reminders.status==="off" && !s.desktop?.enabled && !s.desktop?.testAt && !s.desktop?.cleanup,
       "Another routine or test exists. Check its owner first.");
     check(!s.plan || active(s),"This quarter has ended.");
-    check(idOK(input.calendarId) && input.calendarId!=="primary","Use the actual private calendar identifier.");
-    check(typeof input.zone==="string" && input.zone && (!s.plan || s.plan.timeZone===input.zone),"Check the local time zone.");
-    new Intl.DateTimeFormat("en",{timeZone:input.zone});
+    destination(s,input);
     const when=Math.ceil(Date.now()/60000)*60000+minutes(5);
+    check(!s.plan || when < Date.parse(toUTC(s.checkpoints[90],"23:59",input.zone)), "The test would fall after day 90.");
     const ref=randomUUID().slice(0,12);
     const test={calendar_id:input.calendarId,title:"Reminder test",description:"YB90 "+ref+" test",
       start_time:new Date(when).toISOString(),end_time:new Date(when+minutes(5)).toISOString(),
@@ -239,7 +386,7 @@ function run(command) {
     return save(state=>{state.phone.stopping=true;});
   }
   if(command==="finish") {
-    check(p.stopping && !queue(s).length && input.verifiedAbsent===true,
+    check(p.stopping && !phoneQueue(s).length && input.verifiedAbsent===true,
       "Confirm removal of all future alerts, including pending writes and exceptions.");
     return save(state=>{delete state.phone;state.reminders={status:"off"};});
   }
@@ -249,25 +396,50 @@ function run(command) {
       "Wait for the phone notification and ask the learner to confirm receipt.");
     return save(state=>{state.phone.received=true;state.reminders={status:"tested",details:"Calendar test confirmed on phone"};});
   }
-  check(command==="approve","Use status, changes, audit, test, verify, received, preview, approve, stop or finish.");
+  const cueOnly=command==="cue";
+  check(command==="approve" || cueOnly,"Use status, changes, book, audit, test, verify, received, preview, approve, cue, stop or finish.");
   check(p.received && active(s) && p.zone===s.plan.timeZone,"Verify a phone test and an active plan in the same time zone.");
-  const config=input.schedule;
-  events(s,config);
-  check(!config.personalized || input.showAction===true,"Confirm showing the task in Calendar and on the phone.");
-  check(!config.dua || input.dua===true,"Confirm the optional private cue.");
-  check(!config.followupMinutes || input.followup===true,"Confirm a second dated reminder and its cancellation on reply.");
+  check(!cueOnly || (p.config && input.times!=null && input.dua===true),"Confirm the reminder title and time on an existing schedule.");
+  const config=cueOnly ? {...p.config,dua:input.times} : input.schedule;
+  const {first,conversions,settings}=proposal(s,config,input,cueOnly);
+  if (config.dua && (cueOnly || !p.config?.dua)) {
+    check(first.dua && (!Array.isArray(config.dua) || config.dua.length!==2 || first.dua2),
+      "Choose reminder times with at least one occurrence left in this quarter.");
+  }
+  check(cueOnly || !config.personalized || input.showAction===true,"Confirm showing the task in Calendar and on the phone.");
+  check(!config.dua || input.dua===true,"Confirm the daily reminder title and time.");
+  check(cueOnly || (!config.followupMinutes && !p.config?.followupMinutes) || input.followup===true,
+    "Confirm enabling, changing or disabling the extra dated reminder and its cancellation on reply.");
   if (p.config) {
-    check(["days","morning","evening","dua","followupMinutes"].every(k=>isDeepStrictEqual(config[k],p.config[k])),
+    check(["days","morning","dailyInput","evening","eveningOverride","weeklyWork"].every(k=>isDeepStrictEqual(config[k],p.config[k])),
       "For a new recurring schedule, first stop and verify the existing one.");
+    const prior=[p.config.dua].flat().filter(t=>t!==null);
+    check(prior.every((time,i)=>[config.dua].flat()[i]===time),
+      "Keep the confirmed daily times in order when adding another cue. Resolve any existing series before replacing it.");
+    check(!prior.length || !cueOptions(p).privateCue || settings.privateCue || cueOnly,
+      "An existing private reminder needs explicit permission before changing its title.");
   }
   check(config.work.every(b=>p.config?.work.some(old=>isDeepStrictEqual(b,old)) || Date.parse(toUTC(b.date,b.start,p.zone))>Date.now()),
     "Choose upcoming work blocks.");
+  check(!bookingQueue(s).length,"Verify your existing calendar bookings before activating alerts.");
+  check(!conversions.length || input.convertBookings===true,
+    "Ask permission to update the earlier silent bookings with reminders. Use convertBookings:true.");
   return save(state=>{
-    state.phone.config=config;
+    for (const {key,to,date} of conversions) {
+      const booked=state.bookings.saved[key];
+      check(booked && !state.phone.saved[to],"Inspect the existing booking before adjusting the schedule.");
+      // The next verified update reuses this ID, even when the booking
+      // becomes the first occurrence of a newly approved weekly series.
+      state.phone.saved[to]=booked;
+      delete state.bookings.saved[key];
+      state.bookings.work=state.bookings.work.filter(b=>b.date!==date);
+    }
+    if (state.bookings && !state.bookings.work.length) delete state.bookings;
+    Object.assign(state.phone,{config,first,...settings});
     if(!p.config)state.reminders={status:"tested",details:"Phone test received. Verify Calendar writes."};
   });
 }
-try {
+if (process.argv[1] && realpathSync(process.argv[1])===realpathSync(fileURLToPath(import.meta.url))) try {
   check(process.argv.length<=3,"Use one command and a JSON object on stdin.");
   console.log(JSON.stringify(run(process.argv[2]??"status")));
 } catch(error) {

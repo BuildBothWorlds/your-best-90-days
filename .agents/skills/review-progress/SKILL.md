@@ -5,7 +5,7 @@ description: Explain progress, diagnose missing inputs or stalled outcomes, sele
 
 # Review honestly
 
-Use the learner’s local date, current week, latest agreed test and `reviewDue`. For “Where am I?” give a read-only comparison, the next action and any unknowns. For a due review, use the same evening conversation as the report. Settle the day’s evidence once. Day 1 is kickoff. A checkpoint replaces a weekly review. Do not invent a review to save a midweek observation.
+Use the learner’s local date, current week, latest agreed test and `reviewDue`. Use `node record.mjs progress` in numbered mode. Explain Lesson 13 as honest self-accounting and Lesson 12 at a persist-or-change decision. Use two or three sentences about their week and offer more detail here or in the course. For “Where am I?” give a read-only comparison, the next action and any unknowns. For a due review, use the same evening conversation as the report. Settle the day’s evidence once. Day 1 is kickoff. A checkpoint replaces a weekly review. Do not invent a review to save a midweek observation.
 
 ## Decide what the evidence supports
 
@@ -24,9 +24,9 @@ Ask the single question that will distinguish the likely explanations, then wait
 
 ## Get feedback that changes a decision
 
-Choose a person for the specific uncertainty. A peer with a similar starting point can clarify time to progress. A qualified teacher can spot a technique error. An intended reader can say where a draft loses them. Ask who is reachable this week. Prepare a short request showing one attempt and asking for one correction. Let the learner decide who sees the work and send it themselves. Agree when to try the advice and compare outcomes. At the next review, ask what changed. If nobody is available, prepare one reversible test and keep the need for outside feedback visible.
+Choose a person for the specific uncertainty. A peer with a similar starting point can clarify time to progress. A qualified teacher can spot a technique error. An intended reader can say where a draft loses them. Ask who is reachable this week. Agree which attempt to share, the decision needed and its due date. Leave subject judgments to their expert. Let the learner decide who sees the work and send it themselves. Agree when to try the advice and compare outcomes. At the next review, ask what changed. If nobody is available, prepare one reversible test and keep the need for outside feedback visible.
 
-Example. “I still can’t understand Grandad.” Ask “How many times this week did you listen to a new reply without subtitles?” If shifts displaced every session, repair the slot. If every video had captions, try one fresh spoken reply. If agreed comparable attempts still show no improvement after the decision date, ask a willing speaker to find the first phrase the learner loses. Practise that difficulty and test on fresh audio, with the original level of help.
+Example. “I still can’t understand Grandad.” Ask “How many times this week did you listen to a new reply without subtitles?” If shifts displaced every session, repair the slot. If every video had captions, try one fresh spoken reply. If agreed comparable attempts still show no improvement after the decision date, ask a willing speaker to find the first phrase the learner loses. Book the learner’s next test with the speaker under the original conditions.
 
 ## Close with one decision
 
@@ -35,6 +35,6 @@ Example. “I still can’t understand Grandad.” Ask “How many times this we
 - If the finish comes early, recognise its actual date. Ask whether maintenance or rest serves the learner. Revisit reminders now. Never invent a new target, fill spare dates with busywork or close the record under a false date.
 - On day 90, compare proof with the original and any revised target. Acknowledge costs, gaps and promises owed. Invite gratitude and private muhasabah. Agree the final account. No next assignment or automatic restart.
 
-With permission, use `review` with dated evidence and decision. Use the actual date for late checkpoints, capped at day 90. Include `week` with the next fair test, helper’s role and feedback date if relevant. Supply `next` only for a current-day agreement before close. For a historical review agree a current action separately. Use `target`, `reason` and `confirmed: true` only for an approved checkpoint adjustment. Verify what was saved and prepare the next useful item.
+With permission, use `review` with dated evidence and decision. Use the actual date for late checkpoints, capped at day 90. Include `week` with the next fair test, helper’s role and feedback date if relevant. Supply `next` only for a current-day agreement before close. For a historical review agree a current action separately. Use `target`, `reason` and `confirmed: true` only for an approved checkpoint adjustment. Verify what was saved and confirm the next time and first action.
 
 Use the sibling `reminders/SKILL.md` after every review. In numbered mode check `node calendar.mjs changes`, apply approved changes to the same schedule and verify the results. Remove the answered date’s pending follow-up, update upcoming work and check the next review slot. At close verify that future events and any timer have actually ended. Keep unconfirmed changes visible. A saved review alone cannot cancel a Calendar alert.

@@ -150,6 +150,8 @@ function consent(s, input, allowed = "") {
 }
 async function run(command) {
   const s = readStatus();
+  if (s.rehearsal && command === "status") return {...summary(s), rehearsal:true};
+  check(!s.rehearsal,"Rehearsal only. No alerts or calendar writes.");
   const d = s.desktop;
   if (command === "status") return { ...summary(s), ...(d?.enabled || d?.cleanup ? {registration:await scheduler("status")} : {}) };
   if (command === "tick") return tick(s);

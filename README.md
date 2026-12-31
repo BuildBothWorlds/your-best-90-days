@@ -6,15 +6,19 @@ Choose **Codex, Claude Code or Google Antigravity (Gemini)**. Paste the GitHub s
 
 Answer the first question by dictating into your computer’s mic or typing. “I have no idea yet” is a good answer. You can take about 40 minutes or pause anytime. Your coach helps you choose one goal, fit it around your duties and start the first piece of work. It brings up tools only when they would help with your week.
 
+## Learn as you go
+
+Your coach teaches the method at each decision using your own goal. Say “explain that” whenever you want a fuller example. You can also revisit the [16 written lessons](method/lessons.md#written-course-index). Take a break whenever you need one. Time away from the chat says nothing about your effort.
+
 ## Put it on your calendar
 
-If it ain’t scheduled, it ain’t getting done. Could you finish the task this weekend? Do it this weekend. Ask what that would make possible by day 90. Your coach will help you choose one meaningful result, then book the first work session around salah, family and sleep. It can put the approved time on a connected calendar or prepare a private file for you to import. Check the event, your backup slot and your weekly review.
+If it ain’t scheduled, it ain’t getting done. Could you finish the task this weekend? Do it this weekend. Ask what that would make possible by day 90. Your coach will help you choose one meaningful result, then book the first work session around salah, family and sleep. It can put the approved time on a connected calendar or prepare a private file for you to import. Check the event, your backup slot and your weekly review. You can reserve the work without alerts while you decide about a phone test. If another folder already manages your calendar, tell your coach before making changes.
 
 ## Your phone reminds you. Your desktop keeps the plan.
 
 Choose times as you talk. When you know your actual week, your coach will offer to connect your private Google Calendar, check conflicts and send one neutral test to your phone. Wait for it to arrive. A calendar entry by itself doesn’t prove your phone will alert you. Keep talking while you wait.
 
-After your approval, your coach uses the connected calendar to set the routine. You choose the days, times, notification wording and whether to include a quiet reminder for du’a. The morning alert can show the step you agreed last night if you’re comfortable showing it on your screen. The work goes on your calendar. The evening check-in becomes a review when one is due.
+After your approval, your coach uses the connected calendar to set the routine. Seeking Allah’s aid is part of each day. Your coach will offer one or two reminders a day to make du’a for your goal, even on rest days. Choose your times or decline. The title **Seek Allah’s Aid** may appear on your lock screen. You can request a neutral title instead. Your du’a stays between you and Allah. The morning alert can show the step you agreed last night if you’re comfortable showing it on your screen. The work goes on your calendar. The evening check-in becomes a review when one is due.
 
 Tell your coach what happened. “I got stuck” counts. Your coach saves the answer with your permission and prepares your next step. If you opted into an extra nudge, your coach books it for today and the next check-in day when possible, then cancels that day’s extra alert after saving your answer. If a calendar update fails the alert may still arrive. Check the result together.
 
@@ -34,11 +38,11 @@ Only one chat should change your plan at a time. The three tools share your save
 
 ## Each day
 
-Tell your coach what happened, what got in your way or what changed. Ask “Where am I?” for a short progress update. Ask for a draft, a practice question or a better time to work. At the end of your interview, your coach shows what you need, what can wait, who handles it and what actually works.
+Tell your coach what happened, what got in your way or what changed. Ask “Where am I?” for a short progress update. Ask for help finding time, resolving a delay or comparing your progress with what you agreed. Your own teacher, expert or separate AI project handles specialist work. At the end of your interview, your coach shows what you need, what can wait, who handles it and what actually works.
 
 A **skill** gives your coach a way to handle one job. All three tools have six skills for the interview, daily check-ins, preparing work, reviewing progress, returning after a gap and arranging reminders.
 
-An **agent** can take an assignment. Claude Code includes three read-only helpers in this folder. The secretary finds time, the specialist prepares the work and the reviewer checks it. In Codex or Gemini CLI, or when a helper is unavailable, the coach handles those jobs in your conversation.
+An **agent** can take an assignment. Claude Code includes three read-only helpers in this folder. The secretary finds time, the coordinator checks what you need from others and the reviewer checks it. In Codex or Google Antigravity, or when a helper is unavailable, the coach handles those jobs in your conversation.
 
 ## Yours to keep
 
