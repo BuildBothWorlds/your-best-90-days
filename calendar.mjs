@@ -250,6 +250,8 @@ function audit(s) {
   }
   return found;
 }
+// Earlier installations recorded only the latest miss, without a count.
+const missedCount = p => p?.missedTests ?? (p?.missed ? 1 : 0);
 export function describe(s,include=false) {
   const p=s.phone;
   const reservations=bookingQueue(s);
@@ -263,6 +265,8 @@ export function describe(s,include=false) {
     !p.received?(p.missed?"test-missed":p.saved.test?"awaiting-receipt":future(p.test)?"test-pending":"test-expired"):
     !p.config?"phone-tested":alerts.length?"sync-needed":"verified";
   return {revision:s.revision,stage,calendarId:p?.calendarId,zone:p?.zone,received:!!p?.received,bookings,
+    ...(missedCount(p) ? {missedTests:missedCount(p)} : {}),
+    ...(p?.test && !p.received && !p.stopping ? {testTime:p.test.start_time} : {}),
     ...(p?.config?.dua ? {dailyDua:!!p.dailyDua,privateCue:cueOptions(p).privateCue} : {}),
     evidence:"Local receipts only. Use audit for a fresh provider check.",
     schedule:p?.config,through:p?.config?s.checkpoints[90]:undefined,
@@ -330,7 +334,8 @@ function summarize(s, preview=null) {
   }
   if (pending.size) issues.push("Reconcile "+pending.size+" outstanding calendar change"+(pending.size===1?"":"s")+" before confirming the schedule.");
   if(!preview && !phoneReceived && p && live.stage!=="verify-stop") issues.push(live.stage==="test-missed"?
-    "Calendar saved the event but the phone alert was missed. Keep reminders off, check this phone and request a new test before activation.":live.stage==="test-expired"?
+    (live.missedTests>=2?"More than one phone alert was missed. Pause tests and offer one manual phone alarm for the next action.":
+    "Calendar saved the event but the phone alert was missed. Keep reminders off, check this phone and request a new test before activation."):live.stage==="test-expired"?
     "Check whether the test was saved before offering another.":"Confirm that the learner received the test notification before activating phone alerts.");
   if(live.stage==="verify-stop") issues.push("Verify that no future alerts remain. Keep the history.");
   if(!plan || !active(s) || p?.stopping) return result;
@@ -535,13 +540,17 @@ function run(command) {
       "Another routine or test exists. Check its owner first.");
     check(!s.plan || active(s),"This quarter has ended.");
     destination(s,input);
-    const when=Math.ceil(Date.now()/60000)*60000+minutes(5);
+    // Allow an agreed later delivery check without changing when the
+    // real work blocks or reminders will fire relative to their starts.
+    const wait=input.waitMinutes===undefined ? 5 : input.waitMinutes;
+    check(Number.isInteger(wait) && wait>=5 && wait<=1440,"Choose a test in 5 to 1440 whole minutes.");
+    const when=Math.ceil(Date.now()/60000)*60000+minutes(wait);
     check(!s.plan || when < Date.parse(toUTC(s.checkpoints[90],"23:59",input.zone)), "The test would fall after day 90.");
     const ref=randomUUID().slice(0,12);
     const test={calendar_id:input.calendarId,title:"Reminder test",description:"YB90 "+ref+" test",
       start_time:new Date(when).toISOString(),end_time:new Date(when+minutes(5)).toISOString(),
       timezone_str:input.zone,visibility:"private",transparency:"transparent",reminders:alert,add_google_meet:false,notify:false};
-    return save(state=>{state.phone={ref,calendarId:input.calendarId,zone:input.zone,test,saved:{}};});
+    return save(state=>{state.phone={ref,calendarId:input.calendarId,zone:input.zone,test,saved:{},...(missedCount(p) ? {missedTests:missedCount(p)} : {})};});
   }
   check(p,"Run a phone test first.");
   if(command==="stop") {
@@ -557,7 +566,7 @@ function run(command) {
   if(command==="missed") {
     check(p.saved.test && !p.received && !p.missed && input.received===false && !future(p.test),
       "Only mark a verified test missed after its alert time and a report from the learner.");
-    return save(state=>{state.phone.missed=true;});
+    return save(state=>{state.phone.missed=true;state.phone.missedTests=missedCount(p)+1;});
   }
   if(command==="received") {
     check(!p.missed,"That alert was missed. Troubleshoot first and confirm a new test on the phone.");
