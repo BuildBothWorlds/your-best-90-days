@@ -614,7 +614,7 @@ export async function readiness(s=readStatus()) {
     next = evidence.missedTests>=2 ?
       "Two alerts didn’t reach you. Stop testing for now. Keep the work booking and offer one phone alarm for the next agreed action. If other events alert, compare one working example with permission." :
       "The alert didn’t reach you. Keep reminders off. Check notifications in the phone app you actually use before offering one new test. Keep the work booking.";
-  } else if (phone === "awaiting-receipt" && Date.parse(s.phone.test.start_time) <= Date.now()) {
+  } else if (phone === "awaiting-receipt" && Date.parse(evidence.testTime) <= Date.now()) {
     priority="phone";
     next = "Did the test notification itself reach your phone?";
   } else if (phone === "test-expired") {

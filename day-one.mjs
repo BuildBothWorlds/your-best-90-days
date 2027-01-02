@@ -116,8 +116,12 @@ export async function dayOne(s=readStatus()) {
   const booked=agenda.filter(a=>a.kind==="work" || (a.end && ["prep","input","other"].includes(a.kind)));
   const count=booked.filter(a=>a.status==="booked").length;
   const firstDayAgenda=schedule.morningAgenda?.date===day && schedule.morningAgenda.status==="verified" && !s.rehearsal && !historical;
-  const agendaReceipt=firstDayAgenda ? "Morning event checked for "+schedule.morningAgenda.time+" with "+schedule.morningAgenda.steps+
-    (schedule.morningAgenda.steps===1?" step.":" steps.")+" Tap the event if your phone shortens the notification." : "";
+  const timing=schedule.defaultMinutes && !historical && !s.rehearsal && active
+    ? "Free Calendar entries start "+schedule.defaultMinutes+" minutes after the prompt. Work blocks with alerts stay at the agreed time and notify you "+schedule.defaultMinutes+" minutes early." : "";
+  const agendaReceipt=[firstDayAgenda ? (timing
+    ? "Morning alert set for "+schedule.morningAgenda.time+" on the "+schedule.morningAgenda.calendarTime+" event"
+    : "Morning event checked for "+schedule.morningAgenda.time)+" with "+schedule.morningAgenda.steps+
+    (schedule.morningAgenda.steps===1?" step.":" steps.")+" Tap the event if your phone shortens the notification." : "",timing].filter(Boolean).join(" ");
   const receipt=s.rehearsal?"Rehearsal only. Your real calendar and reminders are unchanged.":
     historical?"This is your original first-day plan. Your latest check-in takes priority.":
     [count && count===booked.length && !issues.length?"Work time checked in Calendar.":

@@ -339,10 +339,27 @@ export function events(s, config, now = Date.now(), options = {}) {
   const dates = quarter.filter(date => config.days.includes(new Date(date).getUTCDay()));
   const answered = date => Object.hasOwn(s.entries, date) || Object.hasOwn(s.reviews, date);
   const slots = new Map();
+  const lead = options.defaultReminders?.[0]?.minutes ?? 0;
+  const signals = new Set();
   function reserve(date, begin, end, key) {
     const duration = minutes(end) - minutes(begin);
     check(duration > 0, "Choose a block that finishes later on the same date.");
     check(instant(date, end) - instant(date, begin) === duration * 60000, "Avoid crossing a clock change on " + date + ".");
+    if (lead && !key.startsWith("booking/")) {
+      // Keep real work fixed. For a reminder the agreed time describes
+      // the notification, so only the free calendar entry moves later.
+      const workBlock=key.startsWith("work/") || weekly(key);
+      const notice=minutes(begin)-(workBlock ? lead : 0);
+      const eventEnd=minutes(end)+(workBlock ? 0 : lead);
+      check(notice>=0 && eventEnd<1440, "This calendar default would cross midnight on "+date+". Agree a different time.");
+      const eventStart=hhmm(notice+lead);
+      const at=instant(date,eventStart);
+      check(at-instant(date,hhmm(notice))===lead*60000 && instant(date,hhmm(eventEnd))-at===duration*60000,
+        "The default notification crosses a clock change on "+date+". Choose another time.");
+      const signal=date+" "+hhmm(notice);
+      check(!signals.has(signal),"Two alerts would arrive at "+signal+". Agree a different time.");
+      signals.add(signal);
+    }
     const taken = slots.get(date) ?? [];
     const other = taken.find(slot => begin < slot.end && end > slot.begin);
     if (other) throw Error("Calendar times overlap on " + date + ". " + purpose(other.key) + " " +
