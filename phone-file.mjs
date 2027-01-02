@@ -14,16 +14,30 @@ const stat = file => lstatSync(join(dir, file), { throwIfNoEntry: false });
 const stamp = ms => new Date(ms).toISOString().slice(0, 19).replace(/[-:]/g, "") + "Z";
 function check(ok, message) { if (!ok) throw Error(message); }
 
-// One UTC event per date keeps the chosen local time across offset changes.
-// Titles here are fixed by the program. No user-entered text goes into an ICS.
+// Work titles are optional and require explicit agreement. Escape literal
+// TEXT and fold at UTF-8 boundaries so a title cannot inject another field.
+function textLine(field, value) {
+  const escaped=value.replace(/[\\;,]/g, c=>"\\"+c);
+  const lines=[];
+  let line=field+":";
+  for (const char of escaped) {
+    if (Buffer.byteLength(line+char)>75) {
+      lines.push(line);
+      line=" ";
+    }
+    line+=char;
+  }
+  return [...lines,line].join("\r\n");
+}
+// A UTC event per slot keeps the chosen local time across offset changes.
 function calendar(items, zone, issued) {
   const rows = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Build Both Worlds//Personal Reminders//EN"];
   for (const { key, title, start, end } of items) {
     const uid = createHash("sha256").update(JSON.stringify([import.meta.url, zone, key, start])).digest("hex").slice(0, 32);
     rows.push("BEGIN:VEVENT", "UID:" + uid + "@buildbothworlds.com", "DTSTAMP:" + stamp(issued),
       "DTSTART:" + stamp(start), "DTEND:" + stamp(end), "CLASS:PRIVATE",
-      "TRANSP:" + (key.startsWith("work/") || weekly(key) ? "OPAQUE" : "TRANSPARENT"), "SUMMARY:" + title,
-      "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT0S", "DESCRIPTION:" + title, "END:VALARM", "END:VEVENT");
+      "TRANSP:" + (key.startsWith("work/") || weekly(key) ? "OPAQUE" : "TRANSPARENT"), textLine("SUMMARY",title),
+      "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:PT0S", textLine("DESCRIPTION",title), "END:VALARM", "END:VEVENT");
   }
   return [...rows, "END:VCALENDAR", ""].join("\r\n");
 }
@@ -33,16 +47,16 @@ function testItem(start, zone) {
   const date = ["year","month","day"].map(type => parts.find(part => part.type === type).value).join("-");
   return { key:"test", title:"Reminder test", start, end:start + 5 * minute, date };
 }
-function dated(s, schedule, now, privateCue) {
+function dated(s, schedule, now, privateCue, showWork) {
   check(schedule?.personalized === false && schedule.followupMinutes === 0,
-    "Use neutral titles and no follow-ups for a static calendar file.");
+    "Use a neutral morning cue and no follow-ups for a static calendar file.");
   const items = [];
   const holds = s.bookings?.work ?? [];
   check(!holds.length || s.bookings.zone === s.plan.timeZone, "Check existing booking times before importing.");
   check(!s.bookings || !Object.values(s.bookings.saved).some(row => Date.parse(row.spec.start_time) > now &&
     !holds.some(block => toUTC(block.date,block.start,s.bookings.zone) === row.spec.start_time)),
     "Reconcile pending reservations before importing.");
-  for (const slot of events(s, schedule, now, {privateCue,holds})) {
+  for (const slot of events(s, schedule, now, {privateCue,holds,showWork})) {
     for (let ms = Date.parse(slot.date); ms <= Date.parse(slot.until ?? slot.date); ms += 86400000) {
       const day = new Date(ms);
       if (slot.days && !slot.days.includes(day.getUTCDay())) continue;
@@ -61,9 +75,9 @@ function run(command) {
   const test = command === "test";
   check(process.argv.length === 3 && (test || command === "export"), "Use test or export with JSON on stdin.");
   const raw = readFileSync(0, "utf8");
-  check(Buffer.byteLength(raw) < 16000, "Use a short schedule.");
+  check(Buffer.byteLength(raw) < 100000, "Use a short schedule.");
   const input = JSON.parse(raw);
-  const fields = test ? ["revision","confirmed","zone"] : ["revision","confirmed","received","schedule","dua","privateCue"];
+  const fields = test ? ["revision","confirmed","zone"] : ["revision","confirmed","received","schedule","dua","privateCue","showWork"];
   check(input && Object.keys(input).every(key => fields.includes(key)), "Check the phone calendar fields.");
   const s = readStatus();
   check(!s.rehearsal,"Rehearsal only. Do not import or send alerts.");
@@ -95,7 +109,7 @@ function run(command) {
       readFileSync(join(dir, latest), "utf8") === expected, "Use a verified test in this folder and time zone.");
     check(input.schedule?.dua === null || input.dua === true, "Confirm the daily reminder title and times.");
     check(!Object.hasOwn(input,"privateCue") || typeof input.privateCue === "boolean", "Check the reminder title preference.");
-    items = dated(s, input.schedule, now, input.privateCue === true);
+    items = dated(s, input.schedule, now, input.privateCue === true, input.showWork === true);
     issues.push(...scheduleWarnings(s,input.schedule));
     if (!input.schedule.days.includes(s.plan.reviewDay))
       issues.push("The agreed weekly review has no check-in in this file. Confirm a time before import.");

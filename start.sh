@@ -26,8 +26,8 @@ if [ "${1:-}" = "--rehearsal" ]; then
     (set -C; printf '%s\n' 'Practice only. No external actions.' > private/.rehearsal)
   fi
 fi
-if [ -f private/.rehearsal ] && ! command -v node >/dev/null 2>&1; then
-  echo 'Rehearsal only. Show previews. Never connect accounts or activate reminders.'
+if [ -f private/.rehearsal ] && { [ -f private/journal.md ] || ! command -v node >/dev/null 2>&1 || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 18 ? 0 : 1)' 2>/dev/null; }; then
+  echo 'Rehearsal only. Show previews. Never connect accounts or activate reminders. No alert can arrive. Never offer to switch this folder to live.'
 fi
 if [ "${1:-}" = "--resume" ]; then
   if [ -e private ] && { [ ! -d private ] || [ ! -x private ] || [ ! -r private ]; }; then

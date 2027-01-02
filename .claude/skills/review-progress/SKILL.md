@@ -9,6 +9,10 @@ Use the learner’s local date, current week, latest agreed test and `reviewDue`
 
 ## Decide what the evidence supports
 
+Consult `node record.mjs strategy` for the learner's baseline, comparison dates, helper, fair test and the activity they agreed to leave out. A due retest takes priority over inventing another experiment. Use one conversation when dates coincide. Read the work record and outcome evidence separately. If they promised daily output, count distinct dates. Ask the named specialist to assess quality through the learner. Never prescribe content strategy or other domain tactics. If the input is strong and the result is weak, name the gap, the owner of the diagnosis and the decision date. Preserve their goal.
+
+For any next-day schedule coming out of a review, include approved timed steps in next.agenda when wanted. Keep promised work reservations separate from the digest and verify both through the reminders skill.
+
 Compare promises due, actual attempts, early signs and the result. Include offline work. Count each correction once and separate cumulative totals from new progress. Compare conditions, difficulty and permitted help to the starting test. If the agreement lacks a fair test, acknowledge the uncertainty and set one prospectively. Never move the standard after seeing the result.
 
 Ask the single question that will distinguish the likely explanations, then wait. Use these branches internally. Give the learner one finding and a recommendation.

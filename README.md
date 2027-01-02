@@ -22,9 +22,13 @@ If it ain’t scheduled, it ain’t getting done. Could you finish the task this
 
 ## Your phone reminds you. Your desktop keeps the plan.
 
+If your coach says this is a rehearsal, nothing will arrive on your phone. Practice stays in that folder. For real reminders, use your normal installation and confirm existing bookings before adding anything.
+
 Choose times as you talk. When you know your actual week, your coach will offer to connect your private Google Calendar, check conflicts and send one neutral test to your phone. Wait for it to arrive. A calendar entry by itself doesn’t prove your phone will alert you. Keep talking while you wait.
 
-After your approval, your coach uses the connected calendar to set the routine. Seeking Allah’s aid is part of each day. Your coach will offer one or two reminders a day to make du’a for your goal, even on rest days. Choose your times or decline. The title **Seek Allah’s Aid** may appear on your lock screen. You can request a neutral title instead. Your du’a stays between you and Allah. The morning alert can show the step you agreed last night if you’re comfortable showing it on your screen. The work goes on your calendar. The evening check-in becomes a review when one is due.
+After your approval, your coach uses the connected calendar to set the routine. Seeking Allah’s aid is part of each day. Your coach will offer one or two reminders a day to make du’a for your goal, even on rest days. Choose your times or decline. The title **Seek Allah’s Aid** may appear on your lock screen. You can request a neutral title instead. Your du’a stays between you and Allah. Your coach proposes a schedule you can adjust in one reply. Several sessions can share a date. A backup stays available unless you decide to use it. You choose whether to name the calendar blocks or keep them neutral.
+
+Your morning reminder can be generic, name one action, or open a full agenda. If you choose the agenda, agree the wording and times with your coach the night before. Your phone may shorten the banner. Tap the Calendar event for the full list. Without an agreed list, the agenda reminder stays generic. Each day’s update requires your AI to sync with a connected calendar that supports it. The evening check-in becomes a review when one is due.
 
 Tell your coach what happened. “I got stuck” counts. Your coach saves the answer with your permission and prepares your next step. If you opted into an extra nudge, your coach books it for today and the next check-in day when possible, then cancels that day’s extra alert after saving your answer. If a calendar update fails the alert may still arrive. Check the result together.
 

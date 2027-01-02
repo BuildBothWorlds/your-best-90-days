@@ -33,7 +33,7 @@ const styles = ["gentle","direct","balanced"];
 const ambition = ["offered","kept","raised","settled","skipped"];
 const draftKeys = ["goal","proof","baseline","milestones","week","first","review"];
 const dayKinds = ["work","input","checkin","prep","review","cue","other"];
-const optionalNotes = ["friction","firstMove"];
+const optionalNotes = ["friction","firstMove","fairTest","stop"];
 const causes = ["avoidance","time","dependency","energy","skill","duty","other"];
 const workKinds = ["action","preparation","none"];
 const results = ["waiting","improving","stalled","ahead","complete"];
@@ -135,28 +135,51 @@ function read() {
   return state;
 }
 
-function agree(s, action, earliest) {
-  validate(action, "date action time small finish?");
+function datedAction(action) {
+  validate(action, "date action time small finish? agenda?");
   const when = date(action.date);
-  check(when >= earliest && when <= checkpoints(s.plan)[90] && !s.entries[when], "Choose an open action date within the quarter.");
   const next = { date: when, action: text(action.action), time: text(action.time, 120), small: text(action.small) };
   if ("finish" in action) next.finish = text(action.finish, 400);
+  // Public-facing wording is supplied separately. Never copy the private plan
+  // or first-day coaching notes into the next morning's notification.
+  if ("agenda" in action) next.agenda = timedSteps(action.agenda, true);
+  return next;
+}
+
+function agree(s, action, earliest) {
+  const next = datedAction(action);
+  const when = next.date;
+  check(when >= earliest && when <= checkpoints(s.plan)[90] && !s.entries[when], "Choose an open action date within the quarter.");
   if (!isDeepStrictEqual(s.next, next)) s.agreements.push(next);
   s.next = next;
 }
 
-function firstDay(rows) {
-  check(Array.isArray(rows) && rows.length>=1 && rows.length<=10, "Use one to ten agreed first-day steps.");
-  const times = new Set();
-  return rows.map(row=>{
-    validate(row,"time action kind");
-    check(typeof row.time==="string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(row.time),
-      "Use local HH:MM times for the first day.");
-    check(dayKinds.includes(row.kind), "Check the type of first-day step.");
-    check(!times.has(row.time), "Resolve overlapping first-day times. Combine the check-in and review when they coincide.");
-    times.add(row.time);
-    return {time:row.time,action:text(row.action,400),kind:row.kind};
+function timedSteps(rows, forPhone=false) {
+  check(Array.isArray(rows) && rows.length>=1 && rows.length<=10, "Use one to ten agreed steps.");
+  const hhmm = t => typeof t==="string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+  const steps = rows.map(row=>{
+    validate(row,forPhone ? "time action end?" : "time action end? kind");
+    check(hhmm(row.time),"Use local HH:MM times.");
+    const step={time:row.time,action:text(row.action,forPhone?80:400)};
+    if ("end" in row) {
+      check(hhmm(row.end) && row.end>row.time, "End each step later on the same date.");
+      step.end=row.end;
+    }
+    if (forPhone) {
+      check(!/[<>\p{Cc}\u2028-\u202e\u2066-\u2069]/iu.test(row.action),
+        "Use an agreed, single-line phone label without markup.");
+    } else {
+      check(dayKinds.includes(row.kind), "Check the type of first-day step.");
+      step.kind=row.kind;
+    }
+    return step;
   }).sort((a,b)=>a.time.localeCompare(b.time));
+  for(let i=1;i<steps.length;i++) {
+    const prior=steps[i-1];
+    check(steps[i].time>prior.time && (!prior.end || prior.end<=steps[i].time),
+      "Resolve overlapping times. Combine the check-in and review when they coincide.");
+  }
+  return steps;
 }
 
 function saveSetup(s, data) {
@@ -181,7 +204,7 @@ function saveSetup(s, data) {
       check(choices.includes(value), "Choose an accepted "+key+" value.");
       setup[key]=value;
     } else if (key==="firstDay") {
-      setup.firstDay=firstDay(value);
+      setup.firstDay=timedSteps(value);
     } else if (summaries.includes(key) || optionalNotes.includes(key)) {
       setup[key] = text(value, 400);
     } else if (key === "followup" && Number.isInteger(value)) {
@@ -272,7 +295,7 @@ function report(s, kind, data) {
   }
   if (old) {
     if (Object.entries(facts).every(([k,v]) => isDeepStrictEqual(old[k],v))
-      && ["next","week","target","reason"].every(k => !(k in data) || isDeepStrictEqual(old[k], data[k]))) return;
+      && ["next","week","target","reason"].every(k => !(k in data) || isDeepStrictEqual(old[k], k==="next" ? datedAction(data[k]) : data[k]))) return;
     check(data.correction === true, "Already saved. Read the entry and confirm correction:true to amend it.");
     check(!["next","week","target","reason"].some(k => k in data), "Correct the evidence and answer only. Agree the next action separately.");
     const { corrections = [], ...previous } = old;
@@ -738,6 +761,32 @@ export function progress(s) {
     basis:"Reported work only. Rest is excluded. Commitments count reports with a dated agreement. Unreported dates may be days off. A return is a partial or done after a block or miss, excluding preparation or no attempt."};
 }
 
+// The first two comparisons are prompts for the normal evening check-in.
+// They don't create extra calendar events or change the agreed review day.
+export function strategy(s) {
+  if (!s.plan) return {saved:false, next:"Agree a real first attempt and what evidence would change the plan."};
+  const p=s.plan, x=s.setup ?? {};
+  const points=[
+    [7, "capacity", "Compare time per real attempt with time available after duties. What needs to move?"],
+    [14, "feedback", "What did the chosen helper observe in a real attempt? Decide one thing to test."],
+    [30, "evidence", "Repeat the starting test. Compare the change with the work actually done.",p.day30],
+    [60, "method", "Has the change worked on a fresh test? Keep it or adjust one step.",p.day60],
+    [90, "outcome", "Compare proof with the original promise, benefit and costs. Close without renewing.",s.target ?? p.proof],
+  ].map(([day,kind,prompt,expectation])=>({day,date:add(p.start,day-1),kind,prompt,expectation}));
+  const closed=s.phase==="closed";
+  const answered=s.entries[s.today] || s.reviews[s.today];
+  const milestone=points.find(point=>point.day===s.reviewDue);
+  const due=closed ? null : milestone ?? (answered ? null : points.find(point=>point.day===s.day) ?? null);
+  const trial=Object.values(s.reviews).filter(r=>r.trial && r.date<=s.today)
+    .sort((a,b)=>a.date.localeCompare(b.date)).at(-1)?.trial;
+  const completed=Object.values(s.entries).some(e=>e.complete) || trial?.result==="complete";
+  return {saved:true,closed,baseline:p.baseline,proof:p.proof,week:s.week ?? p.week,
+    helper:x.who,stop:x.stop,signal:p.signal ?? x.signal,fairTest:x.fairTest,pivot:x.pivot,
+    trial,trialDue:!closed && trialDue(s,s.today),points,
+    due:completed && due?.day!==90 ? null : due,
+    next:closed ? null : points.find(pt=>pt.day>s.day && (!completed || pt.day===90)) ?? null};
+}
+
 // Read-only handoff for a new session. Do not include transcripts, profile
 // notes, closed-out history or the complete log in a routine greeting.
 async function brief() {
@@ -747,6 +796,7 @@ async function brief() {
   const review = last(s.reviews);
   const setup = await readiness(s);
   const summary = s.plan ? progress(s) : null;
+  const evidence = s.plan && s.phase!=="closed" ? strategy(s) : null;
   return {
     phase: s.phase, revision: s.revision, today: s.today, day: s.day, rehearsal:s.rehearsal,
     interview: s.interview, goal: s.plan?.goal, week: s.week, next: s.next,
@@ -754,6 +804,8 @@ async function brief() {
     latestDecision: review && {date: review.date, decision: review.decision},
     reviewDue: s.reviewDue, reminders: s.reminders.status,
     guide:setup.guide,
+    comparison:evidence?.due ?? undefined,
+    retest:evidence?.trialDue ? evidence.trial : undefined,
     readiness: s.setup || s.plan || s.bookings || s.phone ? {ready:setup.ready,pending:setup.pending,deferred:setup.deferred,missingLessons:setup.missingLessons,
       booking:setup.booking,phone:setup.phone,next:setup.next} : undefined,
     focus: summary?.focus, intervention:summary?.intervention,
@@ -763,25 +815,29 @@ async function brief() {
 }
 function run(command) {
   if (command === "brief") return brief();
+  if (command === "strategy") return strategy(readStatus());
   if (command === "guide") return readiness().then(value=>value.guide);
   if (command === "readiness") return readiness(readStatus());
   if (command === "progress") return progress(readStatus());
   if (command === "status" || command === "resume") return status(read());
   if (["help","--help","-h"].includes(command)) return {
-    read: "node record.mjs brief for session context, guide for the next interview decision, readiness for setup gaps, progress for reported execution, status or resume for the complete record",
+    read: "node record.mjs brief for session context, guide for the next interview decision, readiness for setup gaps, strategy for dated comparisons, progress for reported execution, status or resume for the complete record",
     write: "node record.mjs COMMAND with one JSON object on stdin. Include the latest numeric revision. Optional fields end in ?. Read the result before reporting a save.",
     fields,
     setup: { summaries, optionalNotes, decisions:preferences, responses, lessons:essentials,
       route:routes, style:styles, ambition, draft:draftKeys,
-      firstDay:{rows:"1–10, one per local time",time:"HH:MM",action:"brief step",kind:dayKinds},
+      firstDay:{rows:"1–10 private steps",time:"HH:MM",end:"optional HH:MM",action:"brief step",kind:dayKinds},
       guidance:"Save setup with confirmed plan, handoff or pause. Include resume:true with a handoff that answers a paused question. Use draft only before a plan for short text decisions. Include taught as lesson numbers actually explained. Followup can be 15 to 180 minutes and dua can be one or two HH:MM times. No worship details. Choices never book or activate anything." },
     stages:phases,
-    next: { date: "YYYY-MM-DD", time: "local slot", action: "one agreed action", small: "five-minute version", finish:"optional proof of this action" },
+    next: { date: "YYYY-MM-DD", time: "local slot", action: "one agreed action", small: "five-minute version", finish:"optional proof of this action",
+      agenda: {rows:"optional, 1–10 phone labels agreed for this date only, never private notes",time:"HH:MM",end:"optional HH:MM",action:"approved phone wording up to 80 characters"} },
     checkin: { cause:causes, work:workKinds, complete:"true only for a confirmed goal finish, never just today's action" },
     trial: { attempts:"real attempts", minimum:"agreed positive minimum", judgeOn:"YYYY-MM-DD", result:results, retestOn:"optional later YYYY-MM-DD" },
     rules: [
       "reviewDay is 0 Sunday through 6 Saturday. Use an IANA timeZone. Use numbers for day, attempt and revision fields.",
       "Set confirmed true only with agreement. With approval, notesAllowed true stores preferences. False removes them.",
+      "Save optional setup.fairTest for the number of attempts, feedback source, response window and next decision. Use setup.stop for what to leave out.",
+      "With a connected Calendar, a timed next.agenda is separate from setup.firstDay. Preview and ask before enabling personalized:true and agenda:true with showAction:true and showAgenda:true. Omit next.agenda to leave that morning generic. Recheck Calendar changes after saving.",
       "For checkin use done, partial, blocked, rest or missed. On corrections send correction true and the original date without next.",
       "Use reviewDue once. A trial review asks for fresh trial evidence. Resize with target, reason and confirmed only at checkpoints 30 or 60. Day 90 closes. Late final reviews use the day 90 date.",
       "Use node calendar.mjs status for Google Calendar phone reminders. The reminders field also tracks external alerts. For this folder’s own timer use node accountability.mjs status and the reminders skill. Confirm tested before on. When reminders.needsStopCheck is true, verify the routine ended before saving off."

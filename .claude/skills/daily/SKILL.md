@@ -11,6 +11,8 @@ Start from the authorised record in the learner’s time zone. Use the latest de
 
 On the first morning run `node day-one.mjs --print` in numbered mode. Use just three things in chat, the real time, first movement and finish. If the learner needs something from another person or project, check it is ready and protect a fallback. Give them permission to go do the work. No new interview, generic pep talk or lengthy day plan. If they return with proof, name the specific barrier they crossed and help set up tomorrow. If the step fell short, find the first place the plan met real life and change one thing. Day one teaches how to return too.
 
+Use the learner’s current local time to lead with the next step. If it is time to begin, give the first move and let them act. If the first window has passed, check what they did before assigning recovery. Omit setup questions when the plan is settled.
+
 ## Respond to today
 
 - **A greeting.** Greet briefly. Pick up the specific task or unfinished decision. If yesterday’s report is open, ask gently what happened including offline work. Never carry an old promise forward automatically. If a gap has developed, use `return-after-gap`.
@@ -41,13 +43,17 @@ Read the suggested intervention in progress. Respond to the cause and the learne
 
 ## Decide tonight and prepare tomorrow
 
+If the brief contains comparison or retest, check `node record.mjs strategy` and fold it into this evening. On day 7 compare measured time with available time after obligations. On day 14 ask what the specialist saw and what that changes. If an answer is still due, preserve its date. Save one conversation and one check-in. Let a scheduled review handle any overlapping decision.
+
+For a multi-session day, propose *one* ordered plan using all the windows already agreed. Preserve their finish, owner, protected breaks and backup. With calendar agenda approval, include `next.agenda` for the exact next date on a checkin, review or separate next command. Each row contains time, optional end (HH:MM) and agreed action. Never reuse private notes as phone labels. Keep other work sessions when rescheduling one. A saved agenda does not itself book the work or update the morning event.
+
 On a review night use one conversation and let `review-progress` handle the next agreement. Otherwise propose one concrete input for tomorrow or the next real workday, based on this week’s result and the first unresolved obstacle. Confirm the local window, backup, finish test and small version. Protect fixed duties. If the learner wants to stop, leave the decision open. Never repeat yesterday’s task by default.
 
 For a fresh agreement after the report, use `next` with `confirmed: true` and `next` containing date, action, time range and small version. Use the latest revision. Leave a valid future agreement alone unless the learner changes it. Respect the end date. Use `delegate-work` for an execution checklist with the right owner and due time. Never draft specialist content or advise on their technique.
 
 ## Reconcile the same schedule
 
-After any saved reply, new action, changed time, early finish, correction or review, load the sibling `reminders/SKILL.md`. In numbered mode run `node calendar.mjs changes` against the updated record. Apply only authorised changes via the existing owner.
+After any saved reply, new action, changed time, early finish, correction or review, load the sibling `reminders/SKILL.md`. In numbered mode run `node calendar.mjs changes` against the updated record. Apply only authorised changes via the existing owner. Verify the morning title and all agenda lines for the exact date against the read-back. A phone may show only the start of the list. Use a single event and avoid a second message.
 
 - For an answer saved today, remove that date’s pending Google Calendar follow-up, skip work still ahead for that date and silence remaining morning and evening occurrences as covered by consent. Keep the evening if a review is still due and preserve both approved du’a reminders. Verify removal or silencing. Warn if an alert may still arrive. Calendar cannot read the log itself.
 - For tomorrow, update the same authorised schedule with the agreed input, date and time. Put the action on the morning occurrence only with specific permission. Otherwise use the neutral cue and give details in chat. Use the reminders skill to preview and approve any changed work block. Never create a second series. With consent, keep one later follow-up per eligible date, booked only for today and the next check-in day as the schedule is updated.

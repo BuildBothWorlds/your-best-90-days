@@ -100,7 +100,7 @@ export function eveningSlot(config, date) {
 
 // The learner may revise these decisions. Surface differences for confirmation
 // without silently moving an event or treating a saved preference as permission.
-export function scheduleWarnings(s,config) {
+export function scheduleWarnings(s,config,now=Date.now()) {
   const warnings=[];
   const {setup={},plan}=s;
   const checkTime=setup.checkInTime ?? plan.checkInTime;
@@ -113,6 +113,33 @@ export function scheduleWarnings(s,config) {
     warnings.push("The readiness check is after the daily action. Reconfirm the two times.");
   if(config.morning && !config.dailyInput && minutes(config.morning)>=1080)
     warnings.push("Confirm whether "+config.morning+" is a readiness check or the daily action.");
+  // An agenda is an agreement about one local date. Compare the proposed
+  // times without disclosing any of the learner's labels in a warning.
+  const next=s.next;
+  if(config.agenda && next?.agenda?.length && !s.entries[next.date] && !s.reviews[next.date] &&
+      next.date>=plan.start && next.date<=s.checkpoints[90] && config.morning &&
+      clock(plan.timeZone).local(now)<next.date+"T"+config.morning) {
+    const weekday=new Date(next.date).getUTCDay();
+    const steps=next.agenda;
+    if(!config.days.includes(weekday)) {
+      warnings.push("No morning reminder is scheduled on "+next.date+". Confirm an alternative for that agenda.");
+    } else {
+      if(steps[0].time<config.morning)
+        warnings.push("The first step at "+steps[0].time+" on "+next.date+" comes before the "+config.morning+" morning reminder. Check the timing.");
+      const dated=config.work.filter(block=>block.date===next.date);
+      const held=(s.bookings?.work ?? []).filter(block=>block.date===next.date &&
+        !dated.some(item=>item.start===block.start && item.end===block.end));
+      const weekly=asList(config.weeklyWork).filter(block=>block.day===weekday);
+      const sessions=[...dated,...held,...weekly];
+      const sameTitle=(a,b)=>a?.trim().normalize().toLowerCase()===b.trim().normalize().toLowerCase();
+      for(const step of steps) {
+        const named=sessions.filter(block=>sameTitle(block.title,step.action));
+        const candidates=named.length ? named : sessions.filter(block=>block.start===step.time);
+        if(candidates.length && !candidates.some(block=>block.start===step.time && (!step.end || step.end===block.end)))
+          warnings.push("The "+step.time+" morning agenda item on "+next.date+" differs from the work booking. Reconcile both before relying on the reminder.");
+      }
+    }
+  }
   const cues=config.dua ? [...asList(config.dua)].sort() : [];
   if(Array.isArray(setup.dua) && [...setup.dua].sort().join(",")!==cues.join(","))
     warnings.push("The agreed du’a reminders at "+setup.dua.join(" and ")+" differ from the schedule. Check the times together.");
@@ -180,22 +207,74 @@ function short(value, limit) {
   return chars.length <= limit ? line : chars.slice(0, limit - 1).join("").trimEnd() + "…";
 }
 
-// One-time work reservations also run before the learner has a plan.
-export function workSlots(work, zone) {
-  check(Array.isArray(work) && work.length <= 7, "Choose up to seven dated work blocks.");
-  const dates = new Set();
+// This is a single Google Calendar occurrence. The title has a compact
+// version. The complete agreed list lives in its description so the phone
+// can truncate a banner without losing any steps when the event is opened.
+// No plan notes, prayer times, goals or other dates are inferred here.
+function morningAgenda(steps) {
+  check(Array.isArray(steps) && steps.length && steps.length<=10, "Review the dated morning agenda.");
+  let prior=null;
+  const lines=steps.map(step=>{
+    const hasEnd=object(step) && Object.hasOwn(step,"end");
+    shape(step,hasEnd?"time action end":"time action");
+    const start=minutes(step.time);
+    check(!prior || start>=prior, "Review overlapping agenda times.");
+    prior=hasEnd ? minutes(step.end) : start+1;
+    check(prior>start, "End each agenda step later on that date.");
+    check(typeof step.action==="string" && step.action.trim() && step.action.length<=80 &&
+      !/[<>\p{Cc}\u2028-\u202e\u2066-\u2069]/u.test(step.action),
+      "Review the approved phone wording.");
+    const time=step.time+(hasEnd ? "–"+step.end : "");
+    return time+" "+step.action.trim();
+  });
+  const compact=lines.join(" · ");
+  return {
+    title:Array.from(compact).length<=200 ? compact : lines[0]+" · Open for all "+lines.length+" steps",
+    agendaText:lines.join("\n")
+  };
+}
+
+// One-time work reservations also run before the learner has a plan. Use
+// stable local IDs for sessions that may move. Keep legacy keys and match
+// previously verified unnamed sessions by start when the list is edited.
+export function workSlots(work, zone, {showWork=false,workSaved={},prefix="work/"}={}) {
+  check(Array.isArray(work) && work.length <= 90, "Choose at most 90 dated work sessions.");
+  const used = new Set(), slots=[];
   const { instant } = clock(zone);
-  return work.map(block => {
-    shape(block, "date start end");
-    const {date, start, end} = block;
-    check(!dates.has(date), "Use one dated work block per date.");
-    dates.add(date);
+  const count=new Map();
+  for (const block of work) {
+    check(object(block),"List the date, start and end of each session.");
+    if (!Object.hasOwn(block,"id")) count.set(block.date,(count.get(block.date)??0)+1);
+  }
+  for (const block of work) {
+    const hasId=Object.hasOwn(block,"id"), hasTitle=Object.hasOwn(block,"title");
+    shape(block, "date start end"+(hasId?" id":"")+(hasTitle?" title":""));
+    const {date,start,end,id}=block;
+    check(!hasId || (typeof id==="string" && /^[a-z0-9][a-z0-9-]{0,31}$/.test(id)),
+      "Use short lowercase letters, numbers or hyphens for each session ID.");
+    check(!hasTitle || showWork===true, "Confirm displaying the work titles with showWork:true.");
+    check(!hasTitle || (typeof block.title==="string" && block.title.trim() && [...block.title].length<=64 &&
+      !/[<>\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u.test(block.title)),
+      "Use a short work title on one line, at most 64 characters.");
     const duration = minutes(end) - minutes(start);
     check(duration > 0, "Choose a block that finishes later on the same date.");
     check(instant(date, end) - instant(date, start) === duration * 60000,
       "Avoid crossing a clock change on " + date + ".");
-    return {key:"work/" + date, title:"Focus time", date, start, end, zone};
-  });
+    const base=prefix+date;
+    let key=base;
+    if (hasId) key+="/"+id;
+    else {
+      const timed=base+"/@"+start.replace(":","");
+      const matches=k=>Date.parse(workSaved[k]?.spec?.start_time)===instant(date,start);
+      if (!matches(base) && (count.get(date)>1 || matches(timed))) key=timed;
+    }
+    check(!used.has(key),"Use a different ID and time for each work session on "+date+".");
+    used.add(key);
+    const slot={key,title:hasTitle?block.title.trim():"Focus time",date,start,end,zone};
+    check(!slots.some(other=>overlaps(other,slot)), "Work sessions overlap on "+date+". Choose separate times.");
+    slots.push(slot);
+  }
+  return slots;
 }
 
 // A slot represents a specific date or days of a weekly series.
@@ -218,13 +297,15 @@ export function events(s, config, now = Date.now(), options = {}) {
   if (today > until) return [];
   check(object(s.entries) && object(s.reviews), "Check the saved reports before preparing reminders.");
   check(object(config), "Check the calendar schedule.");
-  const {eveningOverride, weeklyWork, dailyInput, ...base} = config;
+  const {eveningOverride, weeklyWork, dailyInput, agenda=false, ...base} = config;
   shape(base, "days morning evening dua followupMinutes personalized work");
   const { morning, evening, dua, followupMinutes, personalized, work } = base;
   check(Array.isArray(config.days) && config.days.length && new Set(config.days).size === config.days.length &&
     Array.from(config.days).every(d => allDays.includes(d)), "Choose unique weekdays. Sunday is 0.");
   check(typeof personalized === "boolean" && (!personalized || morning !== null),
     "Choose a timed morning before showing the action on the phone.");
+  check(typeof agenda==="boolean" && (!agenda || (personalized && options.showAgenda===true)),
+    "Confirm displaying the dated agenda on a personalized morning with showAgenda:true.");
   const checkDays = new Set();
   const overrides = asList(eveningOverride);
   for (const item of overrides) {
@@ -279,7 +360,7 @@ export function events(s, config, now = Date.now(), options = {}) {
     for (const date of selected) reserve(date, slot.start, end, slot.key);
     return { ...slot, date:selected[0], end, zone, until };
   });
-  for (const slot of workSlots(work, zone)) {
+  for (const slot of workSlots(work, zone, options)) {
     check(slot.date >= start && slot.date <= until, "Choose work inside the quarter.");
     reserve(slot.date, slot.start, slot.end, slot.key);
     result.push(slot);
@@ -302,11 +383,13 @@ export function events(s, config, now = Date.now(), options = {}) {
       }
     }
   }
-  // This is a title override of one morning occurrence. It occupies that same slot.
+  // Replace just the next agreed morning. A missing approved list leaves the
+  // neutral series unchanged. Legacy action-only approval never shares a list.
   const date = s.next?.date;
-  if (personalized && dates.includes(date) && !answered(date) && instant(date, morning) > now) {
-    const title = short(s.next.action, 45) + " · " + short(s.next.time, 24);
-    result.push({ key: "focus/" + date, title, date, start: morning, end: result[0].end, zone });
+  if (personalized && (!agenda || s.next?.agenda) && dates.includes(date) && !answered(date) && instant(date, morning) > now) {
+    const details=agenda ? morningAgenda(s.next.agenda) :
+      {title:short(s.next.action, 45) + " · " + short(s.next.time, 24)};
+    result.push({ key: "focus/" + date, ...details, date, start: morning, end: result[0].end, zone });
   }
   return result;
 }

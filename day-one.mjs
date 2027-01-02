@@ -20,31 +20,58 @@ function kind(key) {
   return null;
 }
 
-// Match on date, purpose AND local time. A verified check-in can never
-// stand in for a work booking. Only compare first occurrences on day one.
+// A dated agenda can contain several work windows. Match each independently.
+// Keep what the learner agreed in view even if a booking is missing or stale.
 function agendaFor(s,schedule,day,first,issues) {
-  const rows = (s.setup?.firstDay ?? []).map(x=>({time:text(x.time),action:text(x.action),
-    kind:x.kind,status:"agreed"}));
-  const comparable=k => k==="review"?"checkin":k;
-  for (const r of schedule.rows) {
-    const role=kind(r.key);
-    if (!role || r.firstDate!==day || r.status==="elapsed") continue;
-    const start=/\b(\d\d:\d\d)/.exec(r.when)?.[1];
-    if (!start) continue;
-    const same=rows.filter(a=>comparable(a.kind)===role);
-    const end=role==="work"?/–(\d\d:\d\d)/.exec(r.when)?.[1]:undefined;
-    const match=same.find(a=>a.time===start);
-    const status=s.rehearsal?"practice":r.status==="verified"?"booked":"pending";
-    if (match) { match.status=status; if(end) match.end=end; continue; }
-    if (role==="dua") {
-      rows.push({time:start,action:r.label,kind:role,status});
+  const rows=(s.setup?.firstDay ?? []).map(x=>({time:text(x.time),action:text(x.action),
+    kind:x.kind,status:"agreed",...(x.end?{end:x.end}:{})}));
+  const ofKind=(a,role)=>role==="checkin"?["review","checkin"].includes(a.kind):
+    role==="work"?["prep","work","input","other"].includes(a.kind):a.kind===role;
+  const agreed=first.date===day ? first.agenda??[] : [];
+  const sessions=new Set();
+  for (const step of agreed) {
+    const row=rows.find(a=>a.time===step.time);
+    if(row && (!ofKind(row,"work") || (row.end && step.end && row.end!==step.end))) {
+      issues.push("Check the morning agenda at "+step.time+" against the first-day plan.");
       continue;
     }
-    if (same.length || rows.some(a=>a.time===start)) {
+    if(row && step.end) row.end=step.end;
+    if(!row) rows.push({...step,kind:"work",status:"agreed"});
+    if(step.end) sessions.add(step.time);
+  }
+  const hasPlan=rows.some(a=>a.kind==="work");
+  const planned=rows.filter(a=>a.kind==="work" || (a.end && ofKind(a,"work")));
+  const reserved=new Set();
+  for (const r of schedule.rows) {
+    const role=kind(r.key);
+    if (!role || r.firstDate!==day) continue;
+    const start=/\b(\d\d:\d\d)/.exec(r.when)?.[1];
+    if (!start) continue;
+    const end=role==="work"?/–(\d\d:\d\d)/.exec(r.when)?.[1]:undefined;
+    const same=rows.filter(a=>ofKind(a,role));
+    const match=same.find(a=>a.time===start);
+    const status=s.rehearsal?"practice":r.status==="verified"?"booked":r.status==="elapsed"?"elapsed":"pending";
+    if (role==="work" && (reserved.has(start) || (match?.end && match.end!==end))) {
+      issues.push("Check the booking at "+start+" against the agreed end and remove any duplicate with permission.");
+      if(match) match.status="pending";
+      continue;
+    }
+    if(role==="work") reserved.add(start);
+    if (match) { match.status=status; if(end) match.end=end; continue; }
+    if (role!=="dua" && ((role==="work"?hasPlan:same.length>0) || rows.some(a=>a.time===start))) {
       issues.push("Confirm "+r.label.toLowerCase()+" at "+start+" against the agreed first day before relying on it.");
       continue;
     }
-    rows.push({time:start,action:role==="work"?text(first.action):r.label,kind:role,status,...(end?{end}:{})});
+    const action=role!=="work"?r.label:r.workTitle || (start===text(first.time)?text(first.action):r.label);
+    rows.push({time:start,action,kind:role,status,...(end?{end}:{})});
+  }
+  if (!s.rehearsal && s.day<=1 && !s.entries?.[day] && !s.reviews?.[day] &&
+      (reserved.size || s.setup?.calendar==="requested")) {
+    for (const a of planned) {
+      if (!reserved.has(a.time) && (a.kind==="work" || sessions.has(a.time))) {
+        issues.push("Work at "+a.time+" has no matching booking. Check the date and time.");
+      }
+    }
   }
   if (!rows.some(r=>["work","input","other"].includes(r.kind))) {
     rows.push({time:text(first.time),kind:"work",action:text(first.action),status:"agreed"});
@@ -86,9 +113,15 @@ export async function dayOne(s=readStatus()) {
     ? "Extra reminders booked for "+followups.map(f=>pretty(f.date)+" at "+f.time).join(" and ")+". Renew at check-in. An alert can still ring until canceled."
     : "";
   const active=readinessState.checks.phone==="verified";
+  const booked=agenda.filter(a=>a.kind==="work" || (a.end && ["prep","input","other"].includes(a.kind)));
+  const count=booked.filter(a=>a.status==="booked").length;
+  const firstDayAgenda=schedule.morningAgenda?.date===day && schedule.morningAgenda.status==="verified" && !s.rehearsal && !historical;
+  const agendaReceipt=firstDayAgenda ? "Morning event checked for "+schedule.morningAgenda.time+" with "+schedule.morningAgenda.steps+
+    (schedule.morningAgenda.steps===1?" step.":" steps.")+" Tap the event if your phone shortens the notification." : "";
   const receipt=s.rehearsal?"Rehearsal only. Your real calendar and reminders are unchanged.":
     historical?"This is your original first-day plan. Your latest check-in takes priority.":
-    [agenda.some(a=>a.kind==="work" && a.status==="booked")?"Work time checked in Calendar.":
+    [count && count===booked.length && !issues.length?"Work time checked in Calendar.":
+       count?count+" of "+booked.length+" work sessions checked. Review the schedule.":
        readinessState.checks.calendar==="declined"?"No work booking requested.":"First work booking unconfirmed.",
      active && schedule.phoneReceived ? "Phone test received." :
        schedule.phoneReceived ? "Test received. Routine unconfirmed." :
@@ -99,7 +132,7 @@ export async function dayOne(s=readStatus()) {
     goal:text(s.plan.goal),proof:text(s.plan.proof),first,finish,small:text(first.small),
     opening,firstMove,why:known(setup.why),backup:known(setup.backup),helper:help,
     environment:known(setup.friction),week:text(s.plan.week),signal:known(setup.signal??s.plan.signal),
-    agenda,check,checkTime:checkin?.time??"",receipt,covered,issues,style,historical,rehearsal:!!s.rehearsal,
+    agenda,check,checkTime:checkin?.time??"",receipt,agendaReceipt,covered,issues,style,historical,rehearsal:!!s.rehearsal,
     alerts:checked.filter(x=>x.key==="dua"||x.key==="dua2").map(x=>x.when),
     nextReview:["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][s.plan.reviewDay],
     ready:!!readinessState.ready && !issues.length && !historical && !s.rehearsal};
@@ -111,7 +144,7 @@ export function printDay(d) {
     "","**Begin here** · "+d.firstMove,"","**"+d.dateLabel+" · "+d.zone+"**",
     ...d.agenda.map(a=>"- "+a.time+(a.end?"–"+a.end:"")+" · "+a.action+(a.status==="booked"&&!d.historical?" (Calendar checked)":a.status==="pending"?" (unconfirmed)":"")),
     "","**Done when** · "+d.finish,"**On a hard day** · "+d.small,
-    d.backup&&"**Backup** · "+d.backup,"",d.receipt,d.covered];
+    d.backup&&"**Backup** · "+d.backup,"",d.receipt,d.agendaReceipt,d.covered];
   if (d.issues.length) lines.push("Check first — "+d.issues[0]);
   if (!d.historical) lines.push("","Ask Allah for help. Take the first step.",
     "**"+(d.checkTime?"At "+d.checkTime:"Tonight")+"** · "+d.check);
@@ -184,6 +217,6 @@ footer{padding-top:0;font-size:13px;line-height:1.55;color:#5c5047}.warning{colo
 <aside><small>Your first move</small><b>${e(d.firstMove)}</b><small>What counts today</small><p>${e(d.finish)}</p><small>If the day gets difficult</small><p>${e(d.small)}</p>${d.backup?'<p>'+e(d.backup)+'</p>':''}</aside></div>
 <section class="opening"><small>${d.checkTime?e(d.checkTime)+" · ":""}Your evening check-in</small><b>${e(d.check)}</b><p>Tell your coach what happened and agree tomorrow’s first step.</p></section>
 <footer><p><strong>Seek Allah’s Aid.</strong> Make du’a for your goal in your own words. Take the next step.</p>
-<p>${e(d.receipt)} ${e(d.covered)}${d.issues.length?' <span class="warning">'+e(d.issues[0])+'</span>':''}</p>
+<p>${e(d.receipt)} ${e(d.agendaReceipt)} ${e(d.covered)}${d.issues.length?' <span class="warning">'+e(d.issues[0])+'</span>':''}</p>
 <p>Private copy · Revision ${Number(d.revision)} · If the plan changes, use your latest agreement.</p></footer></main></html>`;
 }

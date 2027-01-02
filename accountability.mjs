@@ -36,19 +36,33 @@ function instant(zone, wall) {
 function active(s) {
   check(s.phase === "active" && s.day <= 90, "Agree a plan first. Reminders end after day 90 or on closing.");
 }
+const workKey = b => b.date + "/work/" + b.start;
+const overlaps = (a,b) => a.date === b.date && a.start < b.end && b.start < a.end;
+function claimedWork(d, b) {
+  if (d?.receipts[workKey(b)]) return true;
+  // Older timers recorded one request per date. Keep it claimed during
+  // the original delivery window, without silencing a later session.
+  const prior = d?.receipts[b.date + "/work"];
+  if (!prior) return false;
+  if (!Number.isFinite(prior.at) || !d.schedule) return true;
+  const when = wallTime(d.schedule.timeZone, prior.at).slice(-5);
+  return when >= b.start && when < b.end;
+}
 function blocks(s, list) {
-  check(Array.isArray(list) && list.length >= 1 && list.length <= 7, "Use one to seven dated work blocks.");
-  const seen = new Set();
+  check(Array.isArray(list) && list.length >= 1 && list.length <= 90, "Use one to 90 dated work blocks.");
+  const seen = [];
   for (const b of list) {
     fields(b, "date start end");
     check(typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date) &&
       b.date >= s.today && b.date >= s.plan.start && b.date <= s.checkpoints[90] &&
-      new Date(b.date).toISOString().slice(0,10) === b.date && !seen.has(b.date), "Use one future block per date inside this quarter.");
-    seen.add(b.date);
+      Number.isFinite(Date.parse(b.date)) && new Date(b.date).toISOString().slice(0,10) === b.date, "Choose dates inside this quarter.");
     check(minutes(b.start) < minutes(b.end), "The work block must finish later on the same day.");
+    check(!seen.some(other => overlaps(b,other)), "Work blocks overlap on " + b.date + ".");
+    seen.push(b);
     const begin = instant(s.plan.timeZone, b.date + "T" + b.start);
     const end = instant(s.plan.timeZone, b.date + "T" + b.end);
     check(begin > Date.now() && end > begin, "Choose an upcoming work block.");
+    check(end-begin===(minutes(b.end)-minutes(b.start))*60000, "Avoid crossing a clock change.");
   }
   return list;
 }
@@ -56,7 +70,7 @@ function calendar(s, list) {
   const stamp = ms => new Date(ms).toISOString().slice(0,19).replace(/[-:]/g, "") + "Z";
   const rows = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Build Both Worlds//Your Best 90 Days//EN"];
   for (const b of blocks(s, list)) {
-    const id = createHash("sha256").update(import.meta.url + b.date).digest("hex").slice(0,24);
+    const id = createHash("sha256").update(import.meta.url + workKey(b)).digest("hex").slice(0,24);
     rows.push("BEGIN:VEVENT", "UID:" + id + "@buildbothworlds.com", "DTSTAMP:" + stamp(Date.now()),
       "DTSTART:" + stamp(instant(s.plan.timeZone, b.date + "T" + b.start)),
       "DTEND:" + stamp(instant(s.plan.timeZone, b.date + "T" + b.end)),
@@ -70,7 +84,7 @@ function calendar(s, list) {
 function validateWork(s, work, time, days) {
   check(Array.isArray(work), "Work alerts need dated blocks.");
   if (work.length) for (const b of blocks(s, work)) {
-    check(!s.desktop?.receipts[b.date + "/work"] && !s.entries[b.date] && !s.reviews[b.date], "An alert or report already exists for that date.");
+    check(!claimedWork(s.desktop,b) && !s.entries[b.date] && !s.reviews[b.date], "An alert or report already covers that work session.");
     check(!days.includes(new Date(b.date).getUTCDay()) || minutes(b.end) <= minutes(time), "Check in after the work block.");
   }
 }
@@ -109,21 +123,21 @@ function due(s) {
   const a = d.schedule;
   check(a.timeZone === s.plan.timeZone && a.end === s.checkpoints[90], "Check the approved schedule.");
   const now = minutes(wallTime(a.timeZone, Date.now()).slice(-5));
-  const block = a.work.find(b => b.date === date);
-  if (block && !d.receipts[date + "/work"] && now >= minutes(block.start) &&
-    now < Math.min(minutes(block.start) + 15, minutes(block.end))) return "work";
+  const block = a.work.find(b => b.date === date && now >= minutes(b.start) &&
+    now < Math.min(minutes(b.start) + 15, minutes(b.end)) && !claimedWork(d,b));
+  if (block) return {kind:"work", key:workKey(block)};
   if (date < a.start || date > a.last || !a.days.includes(new Date(date).getUTCDay())) return;
   const elapsed = now - minutes(a.time);
   const initial = d.receipts[date + "/checkin"];
-  if (!initial && elapsed >= 0 && elapsed < 10) return s.reviewDue ? "review" : "checkin";
+  if (!initial && elapsed >= 0 && elapsed < 10) return {kind:s.reviewDue ? "review" : "checkin",key:date+"/checkin"};
   if (initial?.result === "requested" && a.followupMinutes && !d.receipts[date + "/followup"] &&
     elapsed >= a.followupMinutes && elapsed < a.followupMinutes + 15 &&
-    Date.now() >= initial.at + a.followupMinutes * 60000) return "followup";
+    Date.now() >= initial.at + a.followupMinutes * 60000) return {kind:"followup",key:date+"/followup"};
 }
 async function tick(s) {
-  const kind = due(s);
-  if (!kind) return {requested:false};
-  const key = s.today + "/" + (kind === "review" ? "checkin" : kind);
+  const alert = due(s);
+  if (!alert) return {requested:false};
+  const {kind,key} = alert;
   // Claim before delivery. A racing writer fails the revision check. Never
   // repeat an uncertain request or follow up after a failed first alert.
   const claimed = changeRecord(s.revision, state => {
@@ -184,12 +198,17 @@ async function run(command) {
     return calendar(s, input.blocks);
   }
   if (command === "move") {
-    consent(s, input, "date replacement");
+    consent(s, input, "date start replacement");
     const upcoming = b => b.date > s.today || (b.date === s.today && b.start > wallTime(s.plan.timeZone, Date.now()).slice(-5));
-    check(d?.enabled && d.schedule.work.some(b => b.date === input.date && upcoming(b)), "Choose a future work alert.");
-    const remaining = d.schedule.work.filter(b => b.date !== input.date && upcoming(b));
+    const matches=d?.enabled && d.schedule.work.filter(b=>b.date===input.date && upcoming(b) &&
+      (input.start===undefined || input.start===b.start));
+    check(matches?.length, "Choose a future work alert.");
+    check(matches.length===1, "Include the original start time to select one work alert.");
+    const remaining = d.schedule.work.filter(b => b !== matches[0] && upcoming(b));
     if (input.replacement !== null) remaining.push(input.replacement);
     validateWork(s, remaining, d.schedule.time, d.schedule.days);
+    if (input.replacement) check(!d.schedule.work.some(b=>b!==matches[0] && overlaps(input.replacement,b)),
+      "The replacement overlaps another work session.");
     return summary(changeRecord(s.revision, state => { state.desktop.schedule.work = remaining; }));
   }
   check(!s.phone && !d?.enabled && !d?.cleanup && s.reminders.status === "off", "Check the existing reminder owner before making a second routine.");
