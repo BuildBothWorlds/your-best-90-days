@@ -609,6 +609,9 @@ export async function readiness(s=readStatus()) {
   } else if (changedPreference) {
     priority=changedPreference;
     next = "Check the existing calendar routine against the changed preference before adjusting anything.";
+  } else if (phone === "test-missed") {
+    priority="phone";
+    next = "The alert didn’t reach you. Keep reminders off. Check notifications in the phone app you actually use before offering one new test. Keep the work booking.";
   } else if (phone === "awaiting-receipt" && Date.parse(s.phone.test.start_time) <= Date.now()) {
     priority="phone";
     next = "Did the test notification itself reach your phone?";

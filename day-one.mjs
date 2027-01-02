@@ -125,6 +125,7 @@ export async function dayOne(s=readStatus()) {
        readinessState.checks.calendar==="declined"?"No work booking requested.":"First work booking unconfirmed.",
      active && schedule.phoneReceived ? "Phone test received." :
        schedule.phoneReceived ? "Test received. Routine unconfirmed." :
+       readinessState.phone==="test-missed"?"Phone alert missed. Reminders stay off until a new test reaches you.":
        readinessState.checks.phone==="declined"?"Phone reminders off.":"Phone reminders unconfirmed."].join(" ");
   const help=known(setup.who);
   return {revision:s.revision,planSaved:true,readiness:readinessState,schedule,

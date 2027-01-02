@@ -181,6 +181,16 @@ function withChecks(s,changes) {
     ? {...change,readTimes:seriesChecks(s.plan,s.phone.config,change.key,{...cueOptions(s.phone),from:s.phone.first?.[change.key]})}
     : change);
 }
+function noGuests(item, calendarId) {
+  if (!Array.isArray(item.attendees)) return false;
+  if (!item.attendees.length) return true;
+  // Some connectors include the calendar itself. is_self describes this
+  // calendar copy, so check both identities against the approved calendar.
+  const [self]=item.attendees;
+  return item.attendees.length===1 && self?.is_self===true && self.response_status==="accepted" &&
+    self.email===calendarId && self.resource!==true && item.organizer?.is_self===true &&
+    (item.organizer.email==null || item.organizer.email===calendarId);
+}
 function verify(state, change, proof) {
   const {key,op,id}=change;
   const p=booking(key) ? state.bookings : state.phone;
@@ -200,7 +210,7 @@ function verify(state, change, proof) {
   check(idOK(item?.id) && (!id || item.id===id) && item.status==="confirmed","Read back the intended confirmed event.");
   check(!Object.entries({...other?.saved,...p.saved}).some(([k,v])=>k!==key && item.id===v.id),"This event already belongs to another slot.");
   check(item.summary===spec.title && item.description===spec.description && item.visibility==="private"
-    && Array.isArray(item.attendees) && !item.attendees.length && !item.hangout_link && !item.conference_id,
+    && noGuests(item,p.calendarId) && !item.hangout_link && !item.conference_id,
     "Check the title, private marker, visibility, guests and meeting link.");
   check(Date.parse(item.start)===Date.parse(spec.start_time) && Date.parse(item.end)===Date.parse(spec.end_time),
     "Calendar returned a different date or time.");
@@ -250,7 +260,7 @@ export function describe(s,include=false) {
     stage:reservations.length?"sync-needed":Object.values(b.saved).some(row=>future(row.spec))?"verified":"elapsed",
     pending:reservations.map(c=>c.key)};
   const stage=!p?"off":p.stopping || (p.config && !active(s))?"verify-stop":
-    !p.received?(p.saved.test?"awaiting-receipt":future(p.test)?"test-pending":"test-expired"):
+    !p.received?(p.missed?"test-missed":p.saved.test?"awaiting-receipt":future(p.test)?"test-pending":"test-expired"):
     !p.config?"phone-tested":alerts.length?"sync-needed":"verified";
   return {revision:s.revision,stage,calendarId:p?.calendarId,zone:p?.zone,received:!!p?.received,bookings,
     ...(p?.config?.dua ? {dailyDua:!!p.dailyDua,privateCue:cueOptions(p).privateCue} : {}),
@@ -319,7 +329,8 @@ function summarize(s, preview=null) {
     }
   }
   if (pending.size) issues.push("Reconcile "+pending.size+" outstanding calendar change"+(pending.size===1?"":"s")+" before confirming the schedule.");
-  if(!preview && !phoneReceived && p && live.stage!=="verify-stop") issues.push(live.stage==="test-expired"?
+  if(!preview && !phoneReceived && p && live.stage!=="verify-stop") issues.push(live.stage==="test-missed"?
+    "Calendar saved the event but the phone alert was missed. Keep reminders off, check this phone and request a new test before activation.":live.stage==="test-expired"?
     "Check whether the test was saved before offering another.":"Confirm that the learner received the test notification before activating phone alerts.");
   if(live.stage==="verify-stop") issues.push("Verify that no future alerts remain. Keep the history.");
   if(!plan || !active(s) || p?.stopping) return result;
@@ -543,13 +554,19 @@ function run(command) {
     return save(state=>{delete state.phone;state.reminders={status:"off"};});
   }
   check(!p.stopping,"Finish verifying the stopped routine before continuing.");
+  if(command==="missed") {
+    check(p.saved.test && !p.received && !p.missed && input.received===false && !future(p.test),
+      "Only mark a verified test missed after its alert time and a report from the learner.");
+    return save(state=>{state.phone.missed=true;});
+  }
   if(command==="received") {
+    check(!p.missed,"That alert was missed. Troubleshoot first and confirm a new test on the phone.");
     check(p.saved.test && !p.received && input.received===true && !future(p.test),
       "Wait for the phone notification and ask the learner to confirm receipt.");
     return save(state=>{state.phone.received=true;state.reminders={status:"tested",details:"Calendar test confirmed on phone"};});
   }
   const cueOnly=command==="cue";
-  check(command==="approve" || cueOnly,"Use status, summary, changes, book, audit, test, verify, received, preview, approve, cue, stop or finish.");
+  check(command==="approve" || cueOnly,"Use status, summary, changes, book, audit, test, verify, received, missed, preview, approve, cue, stop or finish.");
   check(p.received && active(s) && p.zone===s.plan.timeZone,"Verify a phone test and an active plan in the same time zone.");
   check(!cueOnly || (p.config && input.times!=null && input.dua===true),"Confirm the reminder title and time on an existing schedule.");
   const config=cueOnly ? {...p.config,dua:input.times} : input.schedule;
